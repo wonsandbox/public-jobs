@@ -3,4 +3,4 @@ Description=public-jobs 자동 배포 (GitHub pull)
 
 [Service]
 Type=oneshot
-ExecStart=%h/public-jobs/deploy/deploy.sh
+ExecStart=/bin/bash %h/public-jobs/deploy/deploy.sh
