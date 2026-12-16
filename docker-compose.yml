@@ -1,0 +1,17 @@
+# 로컬/개인 서버(won-server 또는 wideastore) 개발용
+# 사용: docker compose up -d  →  PostgreSQL이 localhost:5432 에 뜬다
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: public_jobs
+      POSTGRES_USER: public_jobs
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+    ports:
+      - "5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+
+volumes:
+  db-data:
