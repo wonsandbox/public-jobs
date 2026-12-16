@@ -1,0 +1,10 @@
+[Unit]
+Description=public-jobs 배포 확인 (1분마다)
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1min
+Unit=public-jobs-deploy.service
+
+[Install]
+WantedBy=timers.target
