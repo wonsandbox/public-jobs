@@ -9,9 +9,25 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
     ports:
       - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U public_jobs -d public_jobs"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
     volumes:
       - db-data:/var/lib/postgresql/data
       - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+
+  app:
+    build: .
+    environment:
+      DATABASE_URL: postgresql://public_jobs:${POSTGRES_PASSWORD:-public_jobs}@db:5432/public_jobs
+    ports:
+      - "8080:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
 
 volumes:
   db-data:
