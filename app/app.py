@@ -1,4 +1,7 @@
-"""public-jobs 공공아르바이트 앱 골격.
+"""public-jobs 공공아르바이트 앱 (우버 스타일 UI).
+
+폰·PC 모두 구동: 지도 중심 + 카드 목록 + 하단 시트, 큰 버튼, 큰 글씨.
+
 
 규칙 (프로토타입에서 검증 완료):
 - 공공기관이 일자리를 직접 입력하거나 모아 등록한다.
@@ -160,31 +163,122 @@ def recompute_assignments(cur, job_id):
 
 
 # ---------------------------------------------------------------- 화면 공통
+# 우버 스타일: 검정/흰색, 지도 중심, 카드, 큰 버튼, 하단 시트.
+# 폰에서는 지도가 위, 하단 시트에 일자리 카드가 올라오고,
+# PC에서는 왼쪽 목록 + 오른쪽 지도로 나뉜다.
 BASE = """<!doctype html><html lang="ko"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
 <title>공공아르바이트</title><style>
-body{font-family:sans-serif;margin:0;background:#f4f6f8;color:#111;font-size:18px}
-header{background:#14532d;color:#fff;padding:16px}header a{color:#fff;text-decoration:none}
-main{max-width:760px;margin:0 auto;padding:16px}
-.card{background:#fff;border-radius:14px;padding:18px;margin:14px 0;box-shadow:0 1px 4px #0002}
-.big{display:block;width:100%;padding:18px;font-size:20px;font-weight:700;border:0;
- border-radius:12px;background:#16a34a;color:#fff;cursor:pointer;text-align:center}
-.big.gray{background:#e5e7eb;color:#111}.big.red{background:#dc2626}
-input,select,textarea{width:100%;padding:14px;font-size:18px;margin:6px 0 14px;
- border:1px solid #bbb;border-radius:10px;box-sizing:border-box}
-label{font-weight:700}.muted{color:#555}.pay{font-size:22px;font-weight:800;color:#14532d}
-.msg{background:#dcfce7;border-radius:10px;padding:14px;margin:14px 0}
-.err{background:#fee2e2;border-radius:10px;padding:14px;margin:14px 0}
-nav a{margin-right:16px;font-weight:700}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{font-family:-apple-system,"Segoe UI","Malgun Gothic",sans-serif;margin:0;
+ background:#fff;color:#000;font-size:18px;line-height:1.45}
+a{color:inherit}
+header.top{position:sticky;top:0;z-index:50;background:#000;color:#fff;
+ display:flex;align-items:center;gap:14px;padding:12px 18px}
+.logo{font-weight:900;font-size:21px;letter-spacing:-.5px;text-decoration:none;white-space:nowrap}
+.logo span{background:#fff;color:#000;border-radius:999px;padding:2px 10px;margin-left:6px;font-size:14px;vertical-align:2px}
+nav.topnav{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+nav.topnav a{color:#fff;text-decoration:none;font-weight:700;font-size:15px;
+ padding:9px 13px;border-radius:999px;background:#262626;min-height:40px;display:inline-flex;align-items:center}
+nav.topnav a:active{background:#3d3d3d}
+main.plain{max-width:760px;margin:0 auto;padding:18px 16px 48px}
+.card{background:#fff;border:1px solid #e7e7e7;border-radius:18px;padding:20px;margin:14px 0;
+ box-shadow:0 2px 10px #00000012}
+.card h2{margin:4px 0 10px;font-size:24px;letter-spacing:-.5px}
+.big{display:flex;align-items:center;justify-content:center;width:100%;min-height:60px;
+ padding:16px;font-size:20px;font-weight:800;border:0;border-radius:14px;
+ background:#000;color:#fff;cursor:pointer;text-align:center;text-decoration:none}
+.big:active{transform:scale(.99)}
+.big.gray{background:#eeeeee;color:#000}.big.red{background:#c81e1e}
+input,select,textarea{width:100%;min-height:56px;padding:14px 16px;font-size:18px;
+ margin:6px 0 16px;border:1.5px solid #cfcfcf;border-radius:12px;background:#f6f6f6}
+input:focus,select:focus,textarea:focus{outline:3px solid #000;background:#fff}
+label{font-weight:800;font-size:16px}
+.muted{color:#5e5e5e}.pay{font-size:24px;font-weight:900;letter-spacing:-.5px}
+.msg{background:#e6f4ea;border-radius:14px;padding:16px;margin:14px 16px;font-weight:700}
+.err{background:#fde8e8;border-radius:14px;padding:16px;margin:14px 16px;font-weight:700}
+main.plain .msg,main.plain .err{margin:14px 0}
+button.small{min-height:44px;padding:8px 14px;border:0;border-radius:999px;
+ background:#eee;font-size:16px;font-weight:700;cursor:pointer;margin:2px}
+/* ---- 주민 화면: 지도 + 시트 ---- */
+.shell{display:grid;grid-template-columns:440px 1fr;height:calc(100dvh - 64px)}
+.panel{overflow-y:auto;padding:20px 18px 28px;background:#fff;z-index:5}
+.panel h1{font-size:32px;line-height:1.18;letter-spacing:-1px;margin:2px 0 16px}
+.searchbar{display:flex;align-items:center;gap:12px;background:#f0f0f0;border-radius:14px;
+ padding:0 16px;min-height:60px;margin-bottom:12px}
+.searchbar .dot{width:12px;height:12px;border-radius:50%;background:#000;flex:none}
+.searchbar input{border:0;background:transparent;margin:0;padding:0;min-height:60px;font-size:19px}
+.searchbar input:focus{outline:none;background:transparent}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 14px;scrollbar-width:none}
+.chip{flex:none;min-height:48px;padding:10px 18px;border-radius:999px;border:1.5px solid #ddd;
+ background:#fff;font-size:17px;font-weight:800;cursor:pointer}
+.chip.on{background:#000;color:#fff;border-color:#000}
+.job{display:flex;gap:14px;width:100%;text-align:left;background:#fff;cursor:pointer;
+ border:2px solid #e7e7e7;border-radius:18px;padding:18px;margin:0 0 12px;font:inherit}
+.job.sel{border-color:#000;box-shadow:0 4px 18px #0000001c}
+.job .thumb{flex:none;width:58px;height:58px;border-radius:16px;background:#000;color:#fff;
+ display:flex;align-items:center;justify-content:center;font-size:28px}
+.job .mid{flex:1;min-width:0}
+.job .t{font-size:21px;font-weight:900;letter-spacing:-.5px}
+.job .s{color:#5e5e5e;font-size:16px;margin-top:2px;word-break:keep-all}
+.job .right{text-align:right;flex:none}
+.job .right .pay{font-size:21px}
+.job .left-seat{display:inline-block;margin-top:6px;background:#e6f4ea;color:#14532d;
+ font-weight:800;font-size:14px;border-radius:999px;padding:3px 10px}
+.job .left-seat.full{background:#f0f0f0;color:#5e5e5e}
+.mapwrap{position:relative;overflow:hidden;background:#e8ede4}
+.mapwrap svg.bg{position:absolute;inset:0;width:100%;height:100%}
+.pin{position:absolute;transform:translate(-50%,-100%);z-index:3;border:0;cursor:pointer;
+ background:#000;color:#fff;font-weight:900;font-size:16px;border-radius:999px;
+ padding:10px 14px;min-height:48px;box-shadow:0 6px 16px #0005;white-space:nowrap}
+.pin::after{content:"";position:absolute;left:50%;bottom:-8px;transform:translateX(-50%);
+ border:5px solid transparent;border-top:8px solid #000;border-bottom:0}
+.pin.sel{background:#14532d}.pin.sel::after{border-top-color:#14532d}
+.me{position:absolute;left:50%;top:52%;width:22px;height:22px;border-radius:50%;
+ background:#276ef1;border:4px solid #fff;box-shadow:0 0 0 14px #276ef133;z-index:2}
+.maplabel{position:absolute;z-index:2;color:#6b7568;font-weight:800;font-size:15px}
+/* 하단 시트 (선택한 일자리 상세 + 신청) */
+.sheet{position:absolute;left:18px;right:18px;bottom:18px;z-index:6;background:#fff;
+ border-radius:22px;box-shadow:0 12px 40px #0004;padding:10px 20px 20px;
+ max-height:72%;overflow-y:auto;display:none}
+.sheet.open{display:block}
+.sheet .grab{width:52px;height:6px;border-radius:99px;background:#d9d9d9;margin:4px auto 12px}
+.sheet h2{margin:0 0 4px;font-size:26px;letter-spacing:-.6px}
+.sheet .close{position:absolute;top:14px;right:14px;width:48px;height:48px;border:0;
+ border-radius:50%;background:#f0f0f0;font-size:22px;font-weight:900;cursor:pointer}
+.sheet .meta{color:#444;margin:6px 0}
+.sheet .payrow{display:flex;justify-content:space-between;align-items:center;
+ border-top:1px solid #eee;border-bottom:1px solid #eee;padding:12px 0;margin:12px 0}
+.empty{border:2px dashed #ccc;border-radius:18px;padding:26px 20px;text-align:center;color:#444}
+@media (max-width:860px){
+ header.top{padding:10px 14px}.logo{font-size:19px}
+ nav.topnav a{font-size:14px;padding:8px 10px}
+ .shell{display:block;height:calc(100dvh - 60px);position:relative}
+ .mapwrap{position:absolute;inset:0}
+ .panel{position:absolute;left:0;right:0;bottom:0;top:auto;max-height:64dvh;
+  border-radius:24px 24px 0 0;box-shadow:0 -10px 34px #0003;padding-top:8px}
+ .panel::before{content:"";display:block;width:52px;height:6px;border-radius:99px;
+  background:#d9d9d9;margin:2px auto 12px}
+ .panel h1{font-size:27px}
+ .sheet{left:0;right:0;bottom:0;border-radius:24px 24px 0 0;max-height:88dvh;
+  padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+}
 </style></head><body>
-<header><a href="/"><b>공공아르바이트</b></a>
-<nav><a href="/">일자리 보기</a><a href="/jobs/new">기관: 일자리 등록</a><a href="/admin">기관: 신청 현황</a></nav></header>
-<main>{% if msg %}<div class="msg">{{msg}}</div>{% endif %}
-{% if err %}<div class="err">{{err}}</div>{% endif %}{{ body|safe }}</main></body></html>"""
+<header class="top"><a class="logo" href="/">공공아르바이트<span>wonsandbox</span></a>
+<nav class="topnav"><a href="/">일자리 보기</a><a href="/jobs/new">기관 등록</a><a href="/admin">기관 현황</a></nav></header>
+{% if msg %}<div class="msg">{{msg}}</div>{% endif %}
+{% if err %}<div class="err">{{err}}</div>{% endif %}
+{{ body|safe }}
+{{ script|safe }}
+</body></html>"""
 
 
-def page(body, msg=None, err=None):
-    return render_template_string(BASE, body=body, msg=msg, err=err)
+def page(body, msg=None, err=None, script=""):
+    if not body.lstrip().startswith('<div class="shell"'):
+        body = '<main class="plain">' + body + "</main>"
+    return render_template_string(BASE, body=body, msg=msg, err=err, script=script)
+
 
 
 # ---------------------------------------------------------------- 기관 로그인
@@ -214,6 +308,37 @@ def logout():
 
 
 # ---------------------------------------------------------------- 주민 화면
+MAP_BG = """
+<svg class="bg" viewBox="0 0 800 600" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+<rect width="800" height="600" fill="#e9eee3"/>
+<path d="M-40 470 C180 400 260 520 470 450 C640 395 720 470 850 420 L850 640 L-40 640 Z" fill="#bcd6e8"/>
+<path d="M-40 500 C200 435 300 545 500 478 C660 425 740 495 850 450" fill="none" stroke="#9fc3dd" stroke-width="10"/>
+<g stroke="#ffffff" stroke-width="22" stroke-linecap="round">
+<path d="M60 -20 L240 620"/><path d="M-20 170 L820 90"/><path d="M-20 330 L820 300"/>
+<path d="M430 -20 L520 620"/><path d="M680 -20 L610 620"/><path d="M120 620 L760 -20"/></g>
+<g stroke="#f5c542" stroke-width="7" stroke-linecap="round">
+<path d="M-20 255 L820 205"/><path d="M330 -20 L300 620"/></g>
+<g fill="#d7e2cf"><rect x="90" y="40" width="120" height="80" rx="14"/>
+<rect x="560" y="130" width="150" height="95" rx="14"/>
+<rect x="150" y="360" width="130" height="75" rx="14"/>
+<rect x="600" y="350" width="120" height="70" rx="14"/></g>
+</svg>
+<div class="maplabel" style="left:6%;bottom:9%">진양호</div>
+<div class="maplabel" style="right:8%;top:8%">진주시</div>
+<div class="me" title="내 위치"></div>
+"""
+
+
+def pin_pos(job):
+    """지도 핀 위치(%). 좌표가 있으면 진주 일대 기준으로, 없으면 id로 흩뿌린다."""
+    lat, lng = job.get("latitude"), job.get("longitude")
+    if lat and lng:
+        x = min(92, max(8, (lng - 128.02) / 0.12 * 100))
+        y = min(82, max(10, (35.24 - lat) / 0.14 * 100))
+        return round(x), round(y)
+    return 14 + (job["id"] * 37) % 72, 14 + (job["id"] * 53) % 52
+
+
 @app.get("/")
 def index():
     with db() as conn, conn.cursor() as cur:
@@ -226,23 +351,100 @@ def index():
                 ORDER BY j.work_date, j.start_time"""
         )
         jobs = cur.fetchall()
-    if not jobs:
-        body = '<div class="card">아직 등록된 일자리가 없습니다.<br>기관에서 첫 일자리를 등록해 주세요.</div>'
-    else:
-        body = "".join(
-            f"""<div class="card"><h2>{e(j['title'])}</h2>
-            <p>{e(j['institution_name'])} · {e(j['place'])}</p>
-            <p>{j['work_date']} {str(j['start_time'])[:5]}~{str(j['end_time'])[:5]}
-               · 모집 {j['capacity']}명 (확정 {j['confirmed_count']}명)</p>
-            <p class="pay">{j['pay_krw']:,}원</p><p class="muted">{e(j['description'])}</p>
-            <form method="post" action="/jobs/{j['id']}/apply">
-              <label>이름</label><input name="name" required>
-              <label>휴대폰 번호</label><input name="phone" required inputmode="tel">
-              <label>거주 읍면동</label><input name="village">
-              <button class="big">이 일자리 신청하기</button></form></div>"""
-            for j in jobs
+    today = date.today().isoformat()
+    cards, pins, sheets = [], [], []
+    for j in jobs:
+        left = j["capacity"] - j["confirmed_count"]
+        when = f"{j['work_date']} {str(j['start_time'])[:5]}~{str(j['end_time'])[:5]}"
+        seat = (f'<span class="left-seat">{left}자리 남음</span>' if left > 0
+                else '<span class="left-seat full">대기 신청 가능</span>')
+        cards.append(
+            f"""<button type="button" class="job" data-job="{j['id']}"
+              data-date="{j['work_date']}" data-text="{e(j['title'])} {e(j['place'])} {e(j['institution_name'])}">
+              <span class="thumb">🧑‍🌾</span>
+              <span class="mid"><span class="t">{e(j['title'])}</span>
+              <span class="s" style="display:block">{e(j['institution_name'])} · {e(j['place'])}</span>
+              <span class="s" style="display:block">{when} · 모집 {j['capacity']}명</span>{seat}</span>
+              <span class="right"><span class="pay">{j['pay_krw']:,}원</span>
+              <span class="s" style="display:block">일당</span></span></button>"""
         )
-    return page(body, msg=request.args.get("msg"), err=request.args.get("err"))
+        x, y = pin_pos(j)
+        pins.append(
+            f'<button type="button" class="pin" data-job="{j["id"]}" '
+            f'style="left:{x}%;top:{y}%">{j["pay_krw"] // 10000}만원</button>'
+        )
+        sheets.append(
+            f"""<section class="sheet" id="sheet-{j['id']}" aria-label="일자리 상세">
+              <div class="grab"></div>
+              <button type="button" class="close" data-close aria-label="닫기">×</button>
+              <h2>{e(j['title'])}</h2>
+              <p class="meta">{e(j['institution_name'])} · {e(j['place'])}</p>
+              <p class="meta">🗓 {when} · 모집 {j['capacity']}명 (확정 {j['confirmed_count']}명)</p>
+              <p class="meta">{e(j['description'])}</p>
+              <div class="payrow"><span>일당</span><span class="pay">{j['pay_krw']:,}원</span></div>
+              <p class="muted">하루 하나만 신청할 수 있고, 아직 일하지 않은 분이 먼저 배정됩니다.</p>
+              <form method="post" action="/jobs/{j['id']}/apply">
+                <label>이름</label><input name="name" required autocomplete="name" placeholder="홍길동">
+                <label>휴대폰 번호</label><input name="phone" required inputmode="tel"
+                  autocomplete="tel" placeholder="010-0000-0000">
+                <label>거주 읍면동</label><input name="village" placeholder="예: 대평면">
+                <button class="big">이 일자리 신청하기</button>
+              </form></section>"""
+        )
+    listing = "".join(cards) or (
+        '<div class="empty"><b>아직 등록된 일자리가 없습니다.</b><br>'
+        '기관에서 첫 일자리를 등록해 주세요.</div>'
+    )
+    body = f"""<div class="shell">
+      <section class="panel">
+        <h1>오늘, 어디서<br>일하시겠어요?</h1>
+        <div class="searchbar"><span class="dot"></span>
+          <input id="q" type="search" placeholder="일자리·장소 검색" aria-label="일자리 검색"></div>
+        <div class="chips">
+          <button type="button" class="chip on" data-filter="all">전체</button>
+          <button type="button" class="chip" data-filter="today">오늘</button>
+          <button type="button" class="chip" data-filter="later">내일 이후</button>
+        </div>
+        <div id="list">{listing}</div>
+        <p class="muted">카드를 누르면 지도 핀과 함께 상세가 열립니다.
+        하루 하나, 안 한 사람 우선으로 배정됩니다.</p>
+      </section>
+      <section class="mapwrap" aria-label="일자리 지도">{MAP_BG}{"".join(pins)}{"".join(sheets)}</section>
+    </div>"""
+    script = """<script>
+const today = "%s";
+function selectJob(id){
+  document.querySelectorAll('.job,.pin').forEach(el =>
+    el.classList.toggle('sel', el.dataset.job === String(id)));
+  document.querySelectorAll('.sheet').forEach(el =>
+    el.classList.toggle('open', el.id === 'sheet-' + id));
+}
+document.querySelectorAll('[data-job]').forEach(el =>
+  el.addEventListener('click', () => selectJob(el.dataset.job)));
+document.querySelectorAll('[data-close]').forEach(el =>
+  el.addEventListener('click', () => {
+    document.querySelectorAll('.sheet.open,.job.sel,.pin.sel')
+      .forEach(x => x.classList.remove('open','sel'));
+  }));
+const q = document.getElementById('q');
+let filter = 'all';
+function applyFilter(){
+  const word = q.value.trim();
+  document.querySelectorAll('.job').forEach(el => {
+    const d = el.dataset.date;
+    const byDate = filter === 'all' || (filter === 'today' ? d === today : d > today);
+    const byWord = !word || el.dataset.text.includes(word);
+    el.style.display = (byDate && byWord) ? '' : 'none';
+  });
+}
+q.addEventListener('input', applyFilter);
+document.querySelectorAll('.chip').forEach(chip =>
+  chip.addEventListener('click', () => {
+    document.querySelectorAll('.chip').forEach(c => c.classList.remove('on'));
+    chip.classList.add('on'); filter = chip.dataset.filter; applyFilter();
+  }));
+</script>""" % today
+    return page(body, msg=request.args.get("msg"), err=request.args.get("err"), script=script)
 
 
 @app.post("/jobs/<int:job_id>/apply")
@@ -314,6 +516,8 @@ def new_job():
     <label>일자리 제목</label><input name="title" required>
     <label>설명</label><textarea name="description"></textarea>
     <label>장소</label><input name="place">
+    <label>지도 위도 (선택)</label><input name="latitude" inputmode="decimal" placeholder="예: 35.16">
+    <label>지도 경도 (선택)</label><input name="longitude" inputmode="decimal" placeholder="예: 128.05">
     <label>근무 날짜</label><input type="date" name="work_date" value="{date.today()}" required>
     <label>시작 시간</label><input type="time" name="start_time" value="09:00" required>
     <label>종료 시간</label><input type="time" name="end_time" value="13:00" required>
@@ -337,12 +541,15 @@ def create_job():
         )
         institution_id = cur.fetchone()["id"]
         cur.execute(
-            """INSERT INTO jobs(institution_id,title,description,place,work_date,
-                   start_time,end_time,capacity,pay_krw,source)
-               VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+            """INSERT INTO jobs(institution_id,title,description,place,latitude,longitude,
+                   work_date,start_time,end_time,capacity,pay_krw,source)
+               VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
             (
                 institution_id, f["title"].strip(), f.get("description", ""),
-                f.get("place", ""), f["work_date"], f["start_time"], f["end_time"],
+                f.get("place", ""),
+                float(f["latitude"]) if f.get("latitude") else None,
+                float(f["longitude"]) if f.get("longitude") else None,
+                f["work_date"], f["start_time"], f["end_time"],
                 int(f["capacity"]), int(f.get("pay_krw") or 0), f.get("source", "direct"),
             ),
         )
@@ -376,11 +583,11 @@ def admin():
                 f"""<p>{'✅ 확정' if a['status']=='confirmed' else a['status']}
                 {e(a['name'])} ({e(a['village'])}) · 근무 이력 {a['worked_count']}회
                 <form method="post" action="/applications/{a['id']}/cancel" style="display:inline">
-                <button>취소</button></form>
+                <button class="small">취소</button></form>
                 <form method="post" action="/applications/{a['id']}/done" style="display:inline">
-                <button>근무 완료</button></form>
+                <button class="small">근무 완료</button></form>
                 <form method="post" action="/applications/{a['id']}/absent" style="display:inline">
-                <button>불참</button></form></p>"""
+                <button class="small">불참</button></form></p>"""
                 for a in cur.fetchall()
             ) or '<p class="muted">신청자가 없습니다.</p>'
             sections.append(
