@@ -26,6 +26,72 @@ def db():
     return psycopg.connect(DATABASE_URL, row_factory=dict_row)
 
 
+
+# ---------------------------------------------------------------- DB 자가 복구
+# DB 볼륨이 스키마 없이 먼저 만들어졌어도 앱이 스스로 테이블을 갖춘다.
+SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS institutions (
+    id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'public', contact TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS jobs (
+    id BIGSERIAL PRIMARY KEY,
+    institution_id BIGINT NOT NULL REFERENCES institutions(id),
+    title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
+    place TEXT NOT NULL DEFAULT '', latitude DOUBLE PRECISION,
+    longitude DOUBLE PRECISION, work_date DATE NOT NULL,
+    start_time TIME NOT NULL, end_time TIME NOT NULL,
+    capacity INT NOT NULL CHECK (capacity > 0),
+    pay_krw INT NOT NULL DEFAULT 0,
+    source TEXT NOT NULL DEFAULT 'direct',
+    status TEXT NOT NULL DEFAULT 'open',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS residents (
+    id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL,
+    phone TEXT NOT NULL UNIQUE, village TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS applications (
+    id BIGSERIAL PRIMARY KEY,
+    job_id BIGINT NOT NULL REFERENCES jobs(id),
+    resident_id BIGINT NOT NULL REFERENCES residents(id),
+    work_date DATE NOT NULL,
+    status TEXT NOT NULL DEFAULT 'waiting',
+    applied_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (job_id, resident_id));
+CREATE UNIQUE INDEX IF NOT EXISTS one_confirmed_per_day
+    ON applications (resident_id, work_date) WHERE status = 'confirmed';
+CREATE INDEX IF NOT EXISTS applications_job_status
+    ON applications (job_id, status, applied_at);
+CREATE INDEX IF NOT EXISTS jobs_date_status ON jobs (work_date, status);
+"""
+
+_schema_ready = False
+
+
+@app.before_request
+def ensure_schema():
+    global _schema_ready
+    if _schema_ready or request.path == "/healthz":
+        return None
+    with db() as conn, conn.cursor() as cur:
+        cur.execute(SCHEMA_SQL)
+        conn.commit()
+    _schema_ready = True
+    return None
+
+
+@app.errorhandler(psycopg.Error)
+def db_error(err):
+    # 비밀번호 등 접속 정보는 노출하지 않고 오류 종류만 보여준다.
+    return (
+        "<h1>데이터베이스 연결 오류</h1>"
+        f"<p>오류 종류: {type(err).__name__}</p>"
+        "<p>서버에서 <code>docker compose logs app --tail=30</code> 으로 "
+        "자세한 원인을 확인해 주세요.</p>",
+        503,
+    )
+
+
 # ---------------------------------------------------------------- 배정 규칙
 def rank_key(applicant):
     """안 한 사람 우선, 그다음 선착순."""
@@ -303,9 +369,18 @@ def toggle_job(job_id):
 
 @app.get("/healthz")
 def healthz():
-    with db() as conn, conn.cursor() as cur:
-        cur.execute("SELECT 1")
-    return {"ok": True}
+    try:
+        with db() as conn, conn.cursor() as cur:
+            cur.execute("SELECT 1")
+            cur.execute(
+                "SELECT COUNT(*) AS n FROM information_schema.tables "
+                "WHERE table_schema='public' AND table_name IN "
+                "('institutions','jobs','residents','applications')"
+            )
+            tables = cur.fetchone()["n"]
+    except psycopg.Error as err:
+        return {"ok": False, "db": "error", "error": type(err).__name__}, 503
+    return {"ok": tables == 4, "db": "connected", "tables": tables}
 
 
 if __name__ == "__main__":
