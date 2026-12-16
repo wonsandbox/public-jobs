@@ -9,14 +9,41 @@
 실행: docker compose up -d  →  http://<서버>:8080
 환경변수: DATABASE_URL (기본값은 compose의 db 서비스 기준)
 """
+import hashlib
+import hmac
+import html
 import os
 from datetime import date
+from functools import wraps
 
 import psycopg
-from flask import Flask, abort, redirect, render_template_string, request, url_for
+from flask import Flask, abort, redirect, render_template_string, request, session, url_for
 from psycopg.rows import dict_row
 
 app = Flask(__name__)
+# 기관 화면 인증: .env의 ADMIN_PASSWORD로 로그인한다. 미설정이면 기관 화면을 닫는다(기본 거부).
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
+app.secret_key = os.environ.get("SECRET_KEY") or hashlib.sha256(
+    ("public-jobs:" + ADMIN_PASSWORD).encode()).hexdigest()
+app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
+
+
+def e(value):
+    return html.escape(str(value if value is not None else ""))
+
+
+def require_admin(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if not ADMIN_PASSWORD:
+            return page('<div class="card"><h2>기관 로그인 미설정</h2>'
+                        '<p>서버 .env에 ADMIN_PASSWORD를 넣고 '
+                        '<code>docker compose up -d</code> 로 다시 띄워 주세요.</p></div>'), 503
+        if not session.get("admin"):
+            return redirect(url_for("login", next=request.path))
+        return view(*args, **kwargs)
+    return wrapped
+
 DATABASE_URL = os.environ.get(
     "DATABASE_URL", "postgresql://public_jobs:public_jobs@db:5432/public_jobs"
 )
@@ -160,6 +187,32 @@ def page(body, msg=None, err=None):
     return render_template_string(BASE, body=body, msg=msg, err=err)
 
 
+# ---------------------------------------------------------------- 기관 로그인
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if request.method == "POST":
+        given = request.form.get("password", "")
+        if ADMIN_PASSWORD and hmac.compare_digest(given, ADMIN_PASSWORD):
+            session["admin"] = True
+            nxt = request.args.get("next") or "/admin"
+            return redirect(nxt if nxt.startswith("/") else "/admin")
+        return page('<div class="card"><h2>기관 로그인</h2>'
+                    '<p class="err">비밀번호가 맞지 않습니다.</p>'
+                    '<form method="post"><label>기관 비밀번호</label>'
+                    '<input type="password" name="password" required autofocus>'
+                    '<button class="big">로그인</button></form></div>'), 401
+    return page('<div class="card"><h2>기관 로그인</h2>'
+                '<form method="post"><label>기관 비밀번호</label>'
+                '<input type="password" name="password" required autofocus>'
+                '<button class="big">로그인</button></form></div>')
+
+
+@app.post("/logout")
+def logout():
+    session.clear()
+    return redirect(url_for("index"))
+
+
 # ---------------------------------------------------------------- 주민 화면
 @app.get("/")
 def index():
@@ -177,11 +230,11 @@ def index():
         body = '<div class="card">아직 등록된 일자리가 없습니다.<br>기관에서 첫 일자리를 등록해 주세요.</div>'
     else:
         body = "".join(
-            f"""<div class="card"><h2>{j['title']}</h2>
-            <p>{j['institution_name']} · {j['place']}</p>
+            f"""<div class="card"><h2>{e(j['title'])}</h2>
+            <p>{e(j['institution_name'])} · {e(j['place'])}</p>
             <p>{j['work_date']} {str(j['start_time'])[:5]}~{str(j['end_time'])[:5]}
                · 모집 {j['capacity']}명 (확정 {j['confirmed_count']}명)</p>
-            <p class="pay">{j['pay_krw']:,}원</p><p class="muted">{j['description']}</p>
+            <p class="pay">{j['pay_krw']:,}원</p><p class="muted">{e(j['description'])}</p>
             <form method="post" action="/jobs/{j['id']}/apply">
               <label>이름</label><input name="name" required>
               <label>휴대폰 번호</label><input name="phone" required inputmode="tel">
@@ -237,6 +290,7 @@ def apply_job(job_id):
 
 
 @app.post("/applications/<int:application_id>/cancel")
+@require_admin
 def cancel_application(application_id):
     with db() as conn, conn.cursor() as cur:
         cur.execute(
@@ -252,6 +306,7 @@ def cancel_application(application_id):
 
 # ---------------------------------------------------------------- 기관 화면
 @app.get("/jobs/new")
+@require_admin
 def new_job():
     body = f"""<div class="card"><h2>일자리 등록 (기관)</h2>
     <form method="post" action="/jobs">
@@ -272,6 +327,7 @@ def new_job():
 
 
 @app.post("/jobs")
+@require_admin
 def create_job():
     f = request.form
     with db() as conn, conn.cursor() as cur:
@@ -295,6 +351,7 @@ def create_job():
 
 
 @app.get("/admin")
+@require_admin
 def admin():
     with db() as conn, conn.cursor() as cur:
         cur.execute(
@@ -317,7 +374,7 @@ def admin():
             )
             rows = "".join(
                 f"""<p>{'✅ 확정' if a['status']=='confirmed' else a['status']}
-                {a['name']} ({a['village']}) · 근무 이력 {a['worked_count']}회
+                {e(a['name'])} ({e(a['village'])}) · 근무 이력 {a['worked_count']}회
                 <form method="post" action="/applications/{a['id']}/cancel" style="display:inline">
                 <button>취소</button></form>
                 <form method="post" action="/applications/{a['id']}/done" style="display:inline">
@@ -327,8 +384,8 @@ def admin():
                 for a in cur.fetchall()
             ) or '<p class="muted">신청자가 없습니다.</p>'
             sections.append(
-                f"""<div class="card"><h2>{j['title']}</h2>
-                <p>{j['institution_name']} · {j['work_date']} · 모집 {j['capacity']}명 · {j['status']}</p>
+                f"""<div class="card"><h2>{e(j['title'])}</h2>
+                <p>{e(j['institution_name'])} · {j['work_date']} · 모집 {j['capacity']}명 · {j['status']}</p>
                 {rows}
                 <form method="post" action="/jobs/{j['id']}/toggle">
                 <button class="big gray">{'모집 다시 열기' if j['status']!='open' else '모집 마감하기'}</button>
@@ -339,6 +396,7 @@ def admin():
 
 
 @app.post("/applications/<int:application_id>/<action>")
+@require_admin
 def application_action(application_id, action):
     if action not in ("done", "absent"):
         abort(404)
@@ -355,6 +413,7 @@ def application_action(application_id, action):
 
 
 @app.post("/jobs/<int:job_id>/toggle")
+@require_admin
 def toggle_job(job_id):
     with db() as conn, conn.cursor() as cur:
         cur.execute(
