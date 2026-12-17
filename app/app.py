@@ -10,7 +10,7 @@
 - 취소·불참 시 다음 대기자가 자동 승격한다.
 
 실행: docker compose up -d  →  http://<서버>:8080
-환경변수: DATABASE_URL (기본값은 compose의 db 서비스 기준)
+환경변수: DATABASE_URL (기본값은 compose의 db 서비스 기준), VWORLD_API_KEY (.env, 브이월드 배경지도용; 없으면 OpenStreetMap)
 """
 import hashlib
 import hmac
@@ -31,6 +31,8 @@ from werkzeug.security import check_password_hash, generate_password_hash
 app = Flask(__name__)
 # 기관 화면 인증: .env의 ADMIN_PASSWORD로 로그인한다. 미설정이면 기관 화면을 닫는다(기본 거부).
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
+# 브이월드 배경지도: .env의 VWORLD_API_KEY를 읽는다. 키를 코드/저장소에 넣지 않는다.
+VWORLD_API_KEY = os.environ.get("VWORLD_API_KEY", "").strip()
 app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
 
@@ -673,10 +675,8 @@ let map = null; const markers = {};
 if (window.L) {
   map = L.map('map', {zoomControl:false, attributionControl:true})
          .setView([35.1800, 128.1070], 13);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19,
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-  }).addTo(map);
+  const TILE = %s;
+  L.tileLayer(TILE.url, {maxZoom: 19, attribution: TILE.attribution}).addTo(map);
   const bounds = [];
   MAP_JOBS.forEach(j => {
     const icon = L.divIcon({className:'', html:'<div class="mappin" data-pin="' + j.id + '">' + j.label + '</div>',
@@ -727,7 +727,13 @@ document.querySelectorAll('.chip').forEach(chip =>
     document.querySelectorAll('.chip').forEach(c => c.classList.remove('on'));
     chip.classList.add('on'); filter = chip.dataset.filter; applyFilter();
   }));
-</script>""" % (today, json.dumps(map_jobs, ensure_ascii=False))
+</script>""" % (today, json.dumps(map_jobs, ensure_ascii=False),
+        json.dumps({
+            "url": (f"https://api.vworld.kr/req/wmts/1.0.0/{VWORLD_API_KEY}/Base/{{z}}/{{y}}/{{x}}.png"
+                    if VWORLD_API_KEY else "https://tile.openstreetmap.org/{z}/{x}/{y}.png"),
+            "attribution": ("공간정보 오픈플랫폼(브이월드)" if VWORLD_API_KEY
+                            else '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'),
+        }, ensure_ascii=False))
     return page(body, msg=request.args.get("msg"), err=request.args.get("err"), script=script)
 
 
