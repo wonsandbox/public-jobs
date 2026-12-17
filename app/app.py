@@ -290,7 +290,6 @@ button.small:active{background:var(--gray200)}
 .maplabel{position:absolute;z-index:2;color:#8A8A8A;font-weight:500;font-size:14px}
 /* 실제 지도(Leaflet + 밝은 회색 타일): 우버처럼 단색에 가깝게 */
 #map{position:absolute;inset:0;z-index:1;background:#EDEDED;font-family:inherit}
-.leaflet-tile-pane{filter:grayscale(1) contrast(.94) brightness(1.04)}
 .leaflet-container{outline:none}
 .leaflet-control-attribution{font-size:10px;background:#ffffffCC;color:#5E5E5E}
 body.map-ready .mapwrap>.pin,body.map-ready .mapwrap>.me,body.map-ready .mapwrap>.maplabel{display:none}
