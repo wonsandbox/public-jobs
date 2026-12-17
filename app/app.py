@@ -1,4 +1,4 @@
-"""public-jobs 공공아르바이트 앱 (우버 스타일 UI).
+"""public-jobs 공공아르바이트 앱 (우버 디자인 시스템 UI).
 
 폰·PC 모두 구동: 지도 중심 + 카드 목록 + 하단 시트, 큰 버튼, 큰 글씨.
 
@@ -163,110 +163,144 @@ def recompute_assignments(cur, job_id):
 
 
 # ---------------------------------------------------------------- 화면 공통
-# 우버 스타일: 검정/흰색, 지도 중심, 카드, 큰 버튼, 하단 시트.
-# 폰에서는 지도가 위, 하단 시트에 일자리 카드가 올라오고,
-# PC에서는 왼쪽 목록 + 오른쪽 지도로 나뉜다.
+# 우버 디자인 시스템(Base): 지도 60~80% + 하단 시트(16px 모서리, 그랩 핸들),
+# 검정/흰색 단색, 회색 입력칸, 차량 옵션 같은 일자리 행, 하단 전체 너비 검정 버튼.
+# 폰에서는 지도 전체 화면 위에 시트가 올라오고, PC에서는 왼쪽 시트 + 오른쪽 지도.
 BASE = """<!doctype html><html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <title>공공아르바이트</title><style>
+/* 우버 디자인 시스템(Base) 토큰: 검정/흰색 단색, 회색 램프, 기능색만 최소 사용 */
+:root{--black:#000;--white:#fff;--gray50:#F6F6F6;--gray100:#EEEEEE;--gray200:#E5E5E5;
+ --gray300:#CBCBCB;--gray600:#5E5E5E;--blue:#276EF1}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{font-family:-apple-system,"Segoe UI","Malgun Gothic",sans-serif;margin:0;
- background:#fff;color:#000;font-size:18px;line-height:1.45}
+body{font-family:"Uber Move","Uber Move Text",-apple-system,"Segoe UI","Malgun Gothic",sans-serif;
+ margin:0;background:var(--white);color:var(--black);font-size:17px;line-height:1.45}
 a{color:inherit}
-header.top{position:sticky;top:0;z-index:50;background:#000;color:#fff;
- display:flex;align-items:center;gap:14px;padding:12px 18px}
-.logo{font-weight:900;font-size:21px;letter-spacing:-.5px;text-decoration:none;white-space:nowrap}
-.logo span{background:#fff;color:#000;border-radius:999px;padding:2px 10px;margin-left:6px;font-size:14px;vertical-align:2px}
-nav.topnav{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
-nav.topnav a{color:#fff;text-decoration:none;font-weight:700;font-size:15px;
- padding:9px 13px;border-radius:999px;background:#262626;min-height:40px;display:inline-flex;align-items:center}
-nav.topnav a:active{background:#3d3d3d}
-main.plain{max-width:760px;margin:0 auto;padding:18px 16px 48px}
-.card{background:#fff;border:1px solid #e7e7e7;border-radius:18px;padding:20px;margin:14px 0;
- box-shadow:0 2px 10px #00000012}
-.card h2{margin:4px 0 10px;font-size:24px;letter-spacing:-.5px}
-.big{display:flex;align-items:center;justify-content:center;width:100%;min-height:60px;
- padding:16px;font-size:20px;font-weight:800;border:0;border-radius:14px;
- background:#000;color:#fff;cursor:pointer;text-align:center;text-decoration:none}
-.big:active{transform:scale(.99)}
-.big.gray{background:#eeeeee;color:#000}.big.red{background:#c81e1e}
-input,select,textarea{width:100%;min-height:56px;padding:14px 16px;font-size:18px;
- margin:6px 0 16px;border:1.5px solid #cfcfcf;border-radius:12px;background:#f6f6f6}
-input:focus,select:focus,textarea:focus{outline:3px solid #000;background:#fff}
-label{font-weight:800;font-size:16px}
-.muted{color:#5e5e5e}.pay{font-size:24px;font-weight:900;letter-spacing:-.5px}
-.msg{background:#e6f4ea;border-radius:14px;padding:16px;margin:14px 16px;font-weight:700}
-.err{background:#fde8e8;border-radius:14px;padding:16px;margin:14px 16px;font-weight:700}
-main.plain .msg,main.plain .err{margin:14px 0}
-button.small{min-height:44px;padding:8px 14px;border:0;border-radius:999px;
- background:#eee;font-size:16px;font-weight:700;cursor:pointer;margin:2px}
-/* ---- 주민 화면: 지도 + 시트 ---- */
-.shell{display:grid;grid-template-columns:440px 1fr;height:calc(100dvh - 64px)}
-.panel{overflow-y:auto;padding:20px 18px 28px;background:#fff;z-index:5}
-.panel h1{font-size:32px;line-height:1.18;letter-spacing:-1px;margin:2px 0 16px}
-.searchbar{display:flex;align-items:center;gap:12px;background:#f0f0f0;border-radius:14px;
- padding:0 16px;min-height:60px;margin-bottom:12px}
-.searchbar .dot{width:12px;height:12px;border-radius:50%;background:#000;flex:none}
-.searchbar input{border:0;background:transparent;margin:0;padding:0;min-height:60px;font-size:19px}
-.searchbar input:focus{outline:none;background:transparent}
-.chips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 14px;scrollbar-width:none}
-.chip{flex:none;min-height:48px;padding:10px 18px;border-radius:999px;border:1.5px solid #ddd;
- background:#fff;font-size:17px;font-weight:800;cursor:pointer}
-.chip.on{background:#000;color:#fff;border-color:#000}
-.job{display:flex;gap:14px;width:100%;text-align:left;background:#fff;cursor:pointer;
- border:2px solid #e7e7e7;border-radius:18px;padding:18px;margin:0 0 12px;font:inherit}
-.job.sel{border-color:#000;box-shadow:0 4px 18px #0000001c}
-.job .thumb{flex:none;width:58px;height:58px;border-radius:16px;background:#000;color:#fff;
- display:flex;align-items:center;justify-content:center;font-size:28px}
-.job .mid{flex:1;min-width:0}
-.job .t{font-size:21px;font-weight:900;letter-spacing:-.5px}
-.job .s{color:#5e5e5e;font-size:16px;margin-top:2px;word-break:keep-all}
-.job .right{text-align:right;flex:none}
-.job .right .pay{font-size:21px}
-.job .left-seat{display:inline-block;margin-top:6px;background:#e6f4ea;color:#14532d;
- font-weight:800;font-size:14px;border-radius:999px;padding:3px 10px}
-.job .left-seat.full{background:#f0f0f0;color:#5e5e5e}
-.mapwrap{position:relative;overflow:hidden;background:#e8ede4}
+/* 지도 위에 떠 있는 둥근 버튼 (우버 앱 방식) */
+header.top{position:fixed;top:0;left:0;right:0;z-index:50;display:flex;align-items:center;
+ gap:8px;padding:14px 16px;pointer-events:none}
+header.top>*{pointer-events:auto}
+.logo{font-weight:700;font-size:19px;letter-spacing:-.4px;text-decoration:none;white-space:nowrap;
+ background:var(--white);border-radius:999px;padding:11px 18px;box-shadow:0 2px 10px #00000026}
+.logo span{font-weight:500;color:var(--gray600);font-size:14px;margin-left:6px}
+nav.topnav{margin-left:auto;display:flex;gap:8px}
+nav.topnav a{background:var(--white);color:var(--black);text-decoration:none;font-weight:500;
+ font-size:15px;min-height:44px;padding:10px 16px;border-radius:999px;
+ box-shadow:0 2px 10px #00000026;display:inline-flex;align-items:center}
+nav.topnav a:active{background:var(--gray100)}
+main.plain{max-width:640px;margin:0 auto;padding:92px 24px 48px}
+.card{background:var(--white);padding:8px 0;margin:0}
+.card h2{margin:8px 0 20px;font-size:30px;font-weight:700;letter-spacing:-.8px}
+/* 하단 전체 너비 검정 버튼 */
+.big{display:flex;align-items:center;justify-content:center;width:100%;min-height:56px;
+ padding:14px 20px;font-size:18px;font-weight:700;border:0;border-radius:8px;
+ background:var(--black);color:var(--white);cursor:pointer;text-align:center;text-decoration:none}
+.big:active{background:#333}
+.big.gray{background:var(--gray100);color:var(--black)}
+.big.gray:active{background:var(--gray200)}
+.big.red{background:#C81E1E}
+/* 회색 입력칸 (테두리 없는 회색 웰) */
+input,select,textarea{width:100%;min-height:56px;padding:14px 16px;font-size:17px;font-family:inherit;
+ margin:6px 0 18px;border:0;border-radius:8px;background:#F3F3F3;color:var(--black)}
+textarea{min-height:96px;resize:vertical}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--black);outline-offset:-2px}
+label{font-weight:500;font-size:15px;color:var(--gray600)}
+.muted{color:var(--gray600);font-size:15px}
+.pay{font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.3px}
+.msg,.err{position:fixed;top:74px;left:16px;right:16px;z-index:60;border-radius:8px;
+ padding:14px 16px;font-weight:500;font-size:16px;background:var(--black);color:var(--white)}
+.err{background:#C81E1E}
+button.small{min-height:40px;padding:8px 14px;border:0;border-radius:999px;
+ background:var(--gray100);font-size:15px;font-weight:500;cursor:pointer;margin:2px;font-family:inherit}
+button.small:active{background:var(--gray200)}
+/* ---- 주민 화면: 지도(60~80%) + 하단 시트 ---- */
+.shell{position:relative;height:100dvh;overflow:hidden}
+.mapwrap{position:absolute;inset:0;background:#EDEDED}
 .mapwrap svg.bg{position:absolute;inset:0;width:100%;height:100%}
 .pin{position:absolute;transform:translate(-50%,-100%);z-index:3;border:0;cursor:pointer;
- background:#000;color:#fff;font-weight:900;font-size:16px;border-radius:999px;
- padding:10px 14px;min-height:48px;box-shadow:0 6px 16px #0005;white-space:nowrap}
-.pin::after{content:"";position:absolute;left:50%;bottom:-8px;transform:translateX(-50%);
- border:5px solid transparent;border-top:8px solid #000;border-bottom:0}
-.pin.sel{background:#14532d}.pin.sel::after{border-top-color:#14532d}
-.me{position:absolute;left:50%;top:52%;width:22px;height:22px;border-radius:50%;
- background:#276ef1;border:4px solid #fff;box-shadow:0 0 0 14px #276ef133;z-index:2}
-.maplabel{position:absolute;z-index:2;color:#6b7568;font-weight:800;font-size:15px}
-/* 하단 시트 (선택한 일자리 상세 + 신청) */
-.sheet{position:absolute;left:18px;right:18px;bottom:18px;z-index:6;background:#fff;
- border-radius:22px;box-shadow:0 12px 40px #0004;padding:10px 20px 20px;
- max-height:72%;overflow-y:auto;display:none}
+ background:var(--black);color:var(--white);font-weight:700;font-size:15px;font-family:inherit;
+ border-radius:999px;padding:9px 14px;min-height:44px;box-shadow:0 4px 12px #00000040;
+ white-space:nowrap;font-variant-numeric:tabular-nums}
+.pin::after{content:"";position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);
+ border:5px solid transparent;border-top:8px solid var(--black);border-bottom:0}
+.pin.sel{background:var(--white);color:var(--black);box-shadow:0 0 0 2px var(--black),0 4px 12px #00000040}
+.pin.sel::after{border-top-color:var(--black)}
+.me{position:absolute;left:50%;top:34%;width:20px;height:20px;border-radius:50%;
+ background:var(--blue);border:4px solid var(--white);box-shadow:0 0 0 12px #276EF126;z-index:2}
+.maplabel{position:absolute;z-index:2;color:#8A8A8A;font-weight:500;font-size:14px}
+/* 하단 시트: 16px 둥근 모서리 + 그랩 핸들 */
+.panel{position:absolute;left:0;right:0;bottom:0;z-index:5;background:var(--white);
+ border-radius:16px 16px 0 0;box-shadow:0 -2px 16px #0000001F;
+ height:42dvh;display:flex;flex-direction:column;padding:0 20px}
+.grab{flex:none;width:36px;height:4px;border-radius:999px;background:#E2E2E2;margin:10px auto 14px}
+.panel h1{flex:none;font-size:28px;font-weight:700;line-height:1.2;letter-spacing:-.8px;margin:0 0 14px}
+.searchbar{flex:none;display:flex;align-items:center;gap:14px;background:#F3F3F3;
+ border-radius:8px;padding:0 16px;min-height:56px;margin-bottom:12px}
+.searchbar .glyph{display:flex;flex-direction:column;align-items:center;gap:3px;flex:none}
+.searchbar .glyph .dot{width:9px;height:9px;border-radius:50%;background:var(--black)}
+.searchbar .glyph .line{width:2px;height:12px;background:var(--gray300)}
+.searchbar .glyph .sq{width:9px;height:9px;background:var(--black)}
+.searchbar input{border:0;background:transparent;margin:0;padding:0;min-height:56px;font-size:18px}
+.searchbar input:focus{outline:none}
+.chips{flex:none;display:flex;gap:8px;overflow-x:auto;padding:0 0 12px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;min-height:40px;padding:8px 16px;border-radius:999px;border:0;
+ background:var(--gray100);font-size:15px;font-weight:500;cursor:pointer;font-family:inherit}
+.chip.on{background:var(--black);color:var(--white)}
+#list{flex:1;overflow-y:auto;padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+/* 차량 옵션 같은 일자리 행 */
+.job{display:flex;align-items:center;gap:16px;width:100%;min-height:84px;text-align:left;
+ background:var(--white);cursor:pointer;border:2px solid transparent;border-radius:12px;
+ padding:12px 10px;margin:0;font:inherit;color:var(--black)}
+.job+.job{box-shadow:inset 0 1px 0 var(--gray100)}
+.job.sel{border-color:var(--black);box-shadow:none}
+.job .thumb{flex:none;width:68px;height:52px;border-radius:8px;background:var(--gray50);
+ display:flex;align-items:center;justify-content:center}
+.job .mid{flex:1;min-width:0}
+.job .t{display:block;font-size:18px;font-weight:700;letter-spacing:-.4px;
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.job .s{display:block;color:var(--gray600);font-size:15px;margin-top:2px;
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.job .right{text-align:right;flex:none}
+.job .right .pay{display:block;font-size:18px}
+.job .right .per{display:block;color:var(--gray600);font-size:14px;margin-top:2px}
+.job .seat{color:var(--black);font-weight:500}
+.job .seat.full{color:var(--gray600)}
+/* 상세 하단 시트 */
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:6;background:var(--white);
+ border-radius:16px 16px 0 0;box-shadow:0 -2px 16px #0000001F;padding:0 20px;
+ max-height:88dvh;overflow-y:auto;display:none}
 .sheet.open{display:block}
-.sheet .grab{width:52px;height:6px;border-radius:99px;background:#d9d9d9;margin:4px auto 12px}
-.sheet h2{margin:0 0 4px;font-size:26px;letter-spacing:-.6px}
-.sheet .close{position:absolute;top:14px;right:14px;width:48px;height:48px;border:0;
- border-radius:50%;background:#f0f0f0;font-size:22px;font-weight:900;cursor:pointer}
-.sheet .meta{color:#444;margin:6px 0}
+.sheet h2{margin:0 48px 4px 0;font-size:26px;font-weight:700;letter-spacing:-.7px}
+.sheet .close{position:absolute;top:16px;right:16px;width:44px;height:44px;border:0;
+ border-radius:50%;background:var(--gray100);font-size:20px;cursor:pointer;color:var(--black)}
+.sheet .close:active{background:var(--gray200)}
+.sheet .meta{color:var(--gray600);margin:4px 0;font-size:16px}
 .sheet .payrow{display:flex;justify-content:space-between;align-items:center;
- border-top:1px solid #eee;border-bottom:1px solid #eee;padding:12px 0;margin:12px 0}
-.empty{border:2px dashed #ccc;border-radius:18px;padding:26px 20px;text-align:center;color:#444}
+ border-top:1px solid var(--gray100);border-bottom:1px solid var(--gray100);
+ padding:14px 0;margin:16px 0}
+.sheet .payrow .pay{font-size:20px}
+.sheet form .big{position:sticky;bottom:0;margin:8px 0 calc(16px + env(safe-area-inset-bottom));
+ box-shadow:0 -8px 16px var(--white)}
+.empty{padding:28px 8px;text-align:center;color:var(--gray600)}
+.empty b{color:var(--black);font-size:18px}
+/* PC: 왼쪽 시트 패널 + 오른쪽 지도 (지도 약 70%) */
+@media (min-width:861px){
+ .panel{left:16px;right:auto;bottom:16px;top:84px;width:400px;height:auto;
+  border-radius:16px;box-shadow:0 4px 24px #00000026}
+ .sheet{left:16px;right:auto;bottom:16px;width:400px;border-radius:16px;
+  max-height:calc(100dvh - 100px);box-shadow:0 4px 24px #00000026}
+ .msg,.err{left:auto;right:16px;width:400px}
+}
 @media (max-width:860px){
- header.top{padding:10px 14px}.logo{font-size:19px}
- nav.topnav a{font-size:14px;padding:8px 10px}
- .shell{display:block;height:calc(100dvh - 60px);position:relative}
- .mapwrap{position:absolute;inset:0}
- .panel{position:absolute;left:0;right:0;bottom:0;top:auto;max-height:64dvh;
-  border-radius:24px 24px 0 0;box-shadow:0 -10px 34px #0003;padding-top:8px}
- .panel::before{content:"";display:block;width:52px;height:6px;border-radius:99px;
-  background:#d9d9d9;margin:2px auto 12px}
- .panel h1{font-size:27px}
- .sheet{left:0;right:0;bottom:0;border-radius:24px 24px 0 0;max-height:88dvh;
-  padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+ .logo{font-size:17px;padding:10px 14px}.logo span{display:none}
+ nav.topnav a{font-size:14px;padding:9px 12px}
+ .panel h1{font-size:25px}
 }
 </style></head><body>
 <header class="top"><a class="logo" href="/">공공아르바이트<span>wonsandbox</span></a>
-<nav class="topnav"><a href="/">일자리 보기</a><a href="/jobs/new">기관 등록</a><a href="/admin">기관 현황</a></nav></header>
+<nav class="topnav"><a href="/jobs/new">기관 등록</a><a href="/admin">기관 현황</a></nav></header>
 {% if msg %}<div class="msg">{{msg}}</div>{% endif %}
 {% if err %}<div class="err">{{err}}</div>{% endif %}
 {{ body|safe }}
@@ -310,21 +344,20 @@ def logout():
 # ---------------------------------------------------------------- 주민 화면
 MAP_BG = """
 <svg class="bg" viewBox="0 0 800 600" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-<rect width="800" height="600" fill="#e9eee3"/>
-<path d="M-40 470 C180 400 260 520 470 450 C640 395 720 470 850 420 L850 640 L-40 640 Z" fill="#bcd6e8"/>
-<path d="M-40 500 C200 435 300 545 500 478 C660 425 740 495 850 450" fill="none" stroke="#9fc3dd" stroke-width="10"/>
-<g stroke="#ffffff" stroke-width="22" stroke-linecap="round">
+<rect width="800" height="600" fill="#EDEDED"/>
+<path d="M-40 470 C180 400 260 520 470 450 C640 395 720 470 850 420 L850 640 L-40 640 Z" fill="#D8E4EC"/>
+<g fill="#E2E8DD"><rect x="90" y="40" width="120" height="80" rx="10"/>
+<rect x="560" y="130" width="150" height="95" rx="10"/>
+<rect x="150" y="360" width="130" height="75" rx="10"/>
+<rect x="600" y="350" width="120" height="70" rx="10"/></g>
+<g stroke="#FFFFFF" stroke-width="20" stroke-linecap="round">
 <path d="M60 -20 L240 620"/><path d="M-20 170 L820 90"/><path d="M-20 330 L820 300"/>
 <path d="M430 -20 L520 620"/><path d="M680 -20 L610 620"/><path d="M120 620 L760 -20"/></g>
-<g stroke="#f5c542" stroke-width="7" stroke-linecap="round">
+<g stroke="#F2E3B3" stroke-width="8" stroke-linecap="round">
 <path d="M-20 255 L820 205"/><path d="M330 -20 L300 620"/></g>
-<g fill="#d7e2cf"><rect x="90" y="40" width="120" height="80" rx="14"/>
-<rect x="560" y="130" width="150" height="95" rx="14"/>
-<rect x="150" y="360" width="130" height="75" rx="14"/>
-<rect x="600" y="350" width="120" height="70" rx="14"/></g>
 </svg>
 <div class="maplabel" style="left:6%;bottom:9%">진양호</div>
-<div class="maplabel" style="right:8%;top:8%">진주시</div>
+<div class="maplabel" style="right:8%;top:12%">진주시</div>
 <div class="me" title="내 위치"></div>
 """
 
@@ -356,17 +389,22 @@ def index():
     for j in jobs:
         left = j["capacity"] - j["confirmed_count"]
         when = f"{j['work_date']} {str(j['start_time'])[:5]}~{str(j['end_time'])[:5]}"
-        seat = (f'<span class="left-seat">{left}자리 남음</span>' if left > 0
-                else '<span class="left-seat full">대기 신청 가능</span>')
+        seat = (f'<span class="seat">{left}자리 남음</span>' if left > 0
+                else '<span class="seat full">대기 신청 가능</span>')
+        icon = ('<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#000" '
+                'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+                '<rect x="3" y="7.5" width="18" height="12" rx="2"/>'
+                '<path d="M9 7.5V6a3 3 0 0 1 3-3v0a3 3 0 0 1 3 3v1.5"/>'
+                '<path d="M3 13h18"/></svg>')
         cards.append(
             f"""<button type="button" class="job" data-job="{j['id']}"
               data-date="{j['work_date']}" data-text="{e(j['title'])} {e(j['place'])} {e(j['institution_name'])}">
-              <span class="thumb">🧑‍🌾</span>
+              <span class="thumb">{icon}</span>
               <span class="mid"><span class="t">{e(j['title'])}</span>
-              <span class="s" style="display:block">{e(j['institution_name'])} · {e(j['place'])}</span>
-              <span class="s" style="display:block">{when} · 모집 {j['capacity']}명</span>{seat}</span>
+              <span class="s">{e(j['institution_name'])} · {e(j['place'])}</span>
+              <span class="s">{when} · {seat}</span></span>
               <span class="right"><span class="pay">{j['pay_krw']:,}원</span>
-              <span class="s" style="display:block">일당</span></span></button>"""
+              <span class="per">일당</span></span></button>"""
         )
         x, y = pin_pos(j)
         pins.append(
@@ -379,7 +417,7 @@ def index():
               <button type="button" class="close" data-close aria-label="닫기">×</button>
               <h2>{e(j['title'])}</h2>
               <p class="meta">{e(j['institution_name'])} · {e(j['place'])}</p>
-              <p class="meta">🗓 {when} · 모집 {j['capacity']}명 (확정 {j['confirmed_count']}명)</p>
+              <p class="meta">{when} · 모집 {j['capacity']}명 (확정 {j['confirmed_count']}명)</p>
               <p class="meta">{e(j['description'])}</p>
               <div class="payrow"><span>일당</span><span class="pay">{j['pay_krw']:,}원</span></div>
               <p class="muted">하루 하나만 신청할 수 있고, 아직 일하지 않은 분이 먼저 배정됩니다.</p>
@@ -396,20 +434,23 @@ def index():
         '기관에서 첫 일자리를 등록해 주세요.</div>'
     )
     body = f"""<div class="shell">
+      <section class="mapwrap" aria-label="일자리 지도">{MAP_BG}{"".join(pins)}</section>
       <section class="panel">
-        <h1>오늘, 어디서<br>일하시겠어요?</h1>
-        <div class="searchbar"><span class="dot"></span>
+        <div class="grab"></div>
+        <h1>오늘, 어디서 일하시겠어요?</h1>
+        <div class="searchbar"><span class="glyph"><span class="dot"></span>
+          <span class="line"></span><span class="sq"></span></span>
           <input id="q" type="search" placeholder="일자리·장소 검색" aria-label="일자리 검색"></div>
         <div class="chips">
           <button type="button" class="chip on" data-filter="all">전체</button>
           <button type="button" class="chip" data-filter="today">오늘</button>
           <button type="button" class="chip" data-filter="later">내일 이후</button>
         </div>
-        <div id="list">{listing}</div>
-        <p class="muted">카드를 누르면 지도 핀과 함께 상세가 열립니다.
-        하루 하나, 안 한 사람 우선으로 배정됩니다.</p>
+        <div id="list">{listing}
+        <p class="muted">일자리를 누르면 상세와 신청이 열립니다.
+        하루 하나, 안 한 사람 우선으로 배정됩니다.</p></div>
       </section>
-      <section class="mapwrap" aria-label="일자리 지도">{MAP_BG}{"".join(pins)}{"".join(sheets)}</section>
+      {"".join(sheets)}
     </div>"""
     script = """<script>
 const today = "%s";
@@ -580,7 +621,7 @@ def admin():
                 (j["id"],),
             )
             rows = "".join(
-                f"""<p>{'✅ 확정' if a['status']=='confirmed' else a['status']}
+                f"""<p>{'확정' if a['status']=='confirmed' else a['status']}
                 {e(a['name'])} ({e(a['village'])}) · 근무 이력 {a['worked_count']}회
                 <form method="post" action="/applications/{a['id']}/cancel" style="display:inline">
                 <button class="small">취소</button></form>
