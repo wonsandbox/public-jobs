@@ -14,6 +14,7 @@
 """
 import hashlib
 import hmac
+import json
 import html
 import os
 from datetime import date
@@ -169,7 +170,9 @@ def recompute_assignments(cur, job_id):
 BASE = """<!doctype html><html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
-<title>공공아르바이트</title><style>
+<title>공공아르바이트</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
 /* 우버 디자인 시스템(Base) 토큰: 검정/흰색 단색, 회색 램프, 기능색만 최소 사용 */
 :root{--black:#000;--white:#fff;--gray50:#F6F6F6;--gray100:#EEEEEE;--gray200:#E5E5E5;
  --gray300:#CBCBCB;--gray600:#5E5E5E;--blue:#276EF1}
@@ -229,6 +232,19 @@ button.small:active{background:var(--gray200)}
 .me{position:absolute;left:50%;top:34%;width:20px;height:20px;border-radius:50%;
  background:var(--blue);border:4px solid var(--white);box-shadow:0 0 0 12px #276EF126;z-index:2}
 .maplabel{position:absolute;z-index:2;color:#8A8A8A;font-weight:500;font-size:14px}
+/* 실제 지도(Leaflet + 밝은 회색 타일): 우버처럼 단색에 가깝게 */
+#map{position:absolute;inset:0;z-index:1;background:#EDEDED;font-family:inherit}
+.leaflet-tile-pane{filter:grayscale(1) contrast(.94) brightness(1.04)}
+.leaflet-container{outline:none}
+.leaflet-control-attribution{font-size:10px;background:#ffffffCC;color:#5E5E5E}
+body.map-ready .mapwrap>.pin,body.map-ready .mapwrap>.me,body.map-ready .mapwrap>.maplabel{display:none}
+.mappin{background:var(--black);color:var(--white);font-weight:700;font-size:15px;
+ border-radius:999px;padding:9px 14px;min-height:44px;box-shadow:0 4px 12px #00000040;
+ white-space:nowrap;font-variant-numeric:tabular-nums;display:flex;align-items:center;justify-content:center;position:relative}
+.mappin::after{content:"";position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);
+ border:5px solid transparent;border-top:8px solid var(--black);border-bottom:0}
+.mappin.sel{background:var(--white);color:var(--black);box-shadow:0 0 0 2px var(--black),0 4px 12px #00000040}
+@media (max-width:860px){.leaflet-bottom{margin-bottom:42dvh}}
 /* 하단 시트: 16px 둥근 모서리 + 그랩 핸들 */
 .panel{position:absolute;left:0;right:0;bottom:0;z-index:5;background:var(--white);
  border-radius:16px 16px 0 0;box-shadow:0 -2px 16px #0000001F;
@@ -372,6 +388,18 @@ def pin_pos(job):
     return 14 + (job["id"] * 37) % 72, 14 + (job["id"] * 53) % 52
 
 
+JINJU_CENTER = (35.1800, 128.1070)
+
+
+def job_latlng(job):
+    """실제 지도 핀 좌표. 기관이 넣은 좌표가 있으면 그대로, 없으면 진주 중심 부근에 흩뿌린다."""
+    lat, lng = job.get("latitude"), job.get("longitude")
+    if lat and lng:
+        return float(lat), float(lng)
+    return (JINJU_CENTER[0] + ((job["id"] * 37) % 41 - 20) / 1000,
+            JINJU_CENTER[1] + ((job["id"] * 53) % 61 - 30) / 1000)
+
+
 @app.get("/")
 def index():
     with db() as conn, conn.cursor() as cur:
@@ -385,7 +413,7 @@ def index():
         )
         jobs = cur.fetchall()
     today = date.today().isoformat()
-    cards, pins, sheets = [], [], []
+    cards, pins, sheets, map_jobs = [], [], [], []
     for j in jobs:
         left = j["capacity"] - j["confirmed_count"]
         when = f"{j['work_date']} {str(j['start_time'])[:5]}~{str(j['end_time'])[:5]}"
@@ -407,6 +435,9 @@ def index():
               <span class="per">일당</span></span></button>"""
         )
         x, y = pin_pos(j)
+        mlat, mlng = job_latlng(j)
+        map_jobs.append({"id": j["id"], "lat": mlat, "lng": mlng,
+                         "label": f'{j["pay_krw"] // 10000}만원'})
         pins.append(
             f'<button type="button" class="pin" data-job="{j["id"]}" '
             f'style="left:{x}%;top:{y}%">{j["pay_krw"] // 10000}만원</button>'
@@ -434,7 +465,7 @@ def index():
         '기관에서 첫 일자리를 등록해 주세요.</div>'
     )
     body = f"""<div class="shell">
-      <section class="mapwrap" aria-label="일자리 지도">{MAP_BG}{"".join(pins)}</section>
+      <section class="mapwrap" aria-label="일자리 지도">{MAP_BG}<div id="map"></div>{"".join(pins)}</section>
       <section class="panel">
         <div class="grab"></div>
         <h1>오늘, 어디서 일하시겠어요?</h1>
@@ -452,19 +483,49 @@ def index():
       </section>
       {"".join(sheets)}
     </div>"""
-    script = """<script>
+    script = """<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
 const today = "%s";
+const MAP_JOBS = %s;
+let map = null; const markers = {};
+if (window.L) {
+  map = L.map('map', {zoomControl:false, attributionControl:true})
+         .setView([35.1800, 128.1070], 13);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+    maxZoom: 19, subdomains: 'abcd',
+    attribution: '&copy; OpenStreetMap contributors &copy; CARTO'
+  }).addTo(map);
+  const bounds = [];
+  MAP_JOBS.forEach(j => {
+    const icon = L.divIcon({className:'', html:'<div class="mappin" data-pin="' + j.id + '">' + j.label + '</div>',
+                            iconSize:[76,44], iconAnchor:[38,51]});
+    markers[j.id] = L.marker([j.lat, j.lng], {icon}).addTo(map)
+                      .on('click', () => selectJob(j.id));
+    bounds.push([j.lat, j.lng]);
+  });
+  if (bounds.length > 1) map.fitBounds(bounds, {padding:[60,60], maxZoom:14});
+  else if (bounds.length === 1) map.setView(bounds[0], 14);
+  document.body.classList.add('map-ready');
+  if (navigator.geolocation) navigator.geolocation.getCurrentPosition(pos => {
+    const p = [pos.coords.latitude, pos.coords.longitude];
+    L.circleMarker(p, {radius:9, color:'#fff', weight:4, fillColor:'#276EF1', fillOpacity:1}).addTo(map);
+    if (Math.abs(p[0]-35.18) < 0.35 && Math.abs(p[1]-128.107) < 0.45) map.panTo(p);
+  }, () => {}, {timeout:5000});
+}
 function selectJob(id){
   document.querySelectorAll('.job,.pin').forEach(el =>
     el.classList.toggle('sel', el.dataset.job === String(id)));
   document.querySelectorAll('.sheet').forEach(el =>
     el.classList.toggle('open', el.id === 'sheet-' + id));
+  document.querySelectorAll('.mappin').forEach(el =>
+    el.classList.toggle('sel', el.dataset.pin === String(id)));
+  if (map && markers[id]) map.panTo(markers[id].getLatLng());
 }
 document.querySelectorAll('[data-job]').forEach(el =>
   el.addEventListener('click', () => selectJob(el.dataset.job)));
 document.querySelectorAll('[data-close]').forEach(el =>
   el.addEventListener('click', () => {
-    document.querySelectorAll('.sheet.open,.job.sel,.pin.sel')
+    document.querySelectorAll('.sheet.open,.job.sel,.pin.sel,.mappin.sel')
       .forEach(x => x.classList.remove('open','sel'));
   }));
 const q = document.getElementById('q');
@@ -484,7 +545,7 @@ document.querySelectorAll('.chip').forEach(chip =>
     document.querySelectorAll('.chip').forEach(c => c.classList.remove('on'));
     chip.classList.add('on'); filter = chip.dataset.filter; applyFilter();
   }));
-</script>""" % today
+</script>""" % (today, json.dumps(map_jobs, ensure_ascii=False))
     return page(body, msg=request.args.get("msg"), err=request.args.get("err"), script=script)
 
 
