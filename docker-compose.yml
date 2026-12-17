@@ -23,6 +23,7 @@ services:
       DATABASE_URL: postgresql://public_jobs:${POSTGRES_PASSWORD:-public_jobs}@db:5432/public_jobs
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       SECRET_KEY: ${SECRET_KEY:-}
+      VWORLD_API_KEY: ${VWORLD_API_KEY:-}
     ports:
       - "8080:8000"
     depends_on:
