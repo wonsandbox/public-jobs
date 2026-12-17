@@ -17,18 +17,21 @@ import hmac
 import json
 import html
 import os
+import secrets
 from datetime import date
 from functools import wraps
 
 import psycopg
-from flask import Flask, abort, redirect, render_template_string, request, session, url_for
+import qrcode
+from qrcode.image.svg import SvgPathImage
+from flask import Flask, Response, abort, redirect, render_template_string, request, session, url_for
 from psycopg.rows import dict_row
+from werkzeug.security import check_password_hash, generate_password_hash
 
 app = Flask(__name__)
 # 기관 화면 인증: .env의 ADMIN_PASSWORD로 로그인한다. 미설정이면 기관 화면을 닫는다(기본 거부).
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
-app.secret_key = os.environ.get("SECRET_KEY") or hashlib.sha256(
-    ("public-jobs:" + ADMIN_PASSWORD).encode()).hexdigest()
+app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
 
 
@@ -47,6 +50,16 @@ def require_admin(view):
             return redirect(url_for("login", next=request.path))
         return view(*args, **kwargs)
     return wrapped
+
+
+def require_resident(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if not session.get("resident_id"):
+            return redirect(url_for("resident_login", next=request.full_path))
+        return view(*args, **kwargs)
+    return wrapped
+
 
 DATABASE_URL = os.environ.get(
     "DATABASE_URL", "postgresql://public_jobs:public_jobs@db:5432/public_jobs"
@@ -80,6 +93,7 @@ CREATE TABLE IF NOT EXISTS jobs (
 CREATE TABLE IF NOT EXISTS residents (
     id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL,
     phone TEXT NOT NULL UNIQUE, village TEXT NOT NULL DEFAULT '',
+    password_hash TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS applications (
     id BIGSERIAL PRIMARY KEY,
@@ -94,6 +108,46 @@ CREATE UNIQUE INDEX IF NOT EXISTS one_confirmed_per_day
 CREATE INDEX IF NOT EXISTS applications_job_status
     ON applications (job_id, status, applied_at);
 CREATE INDEX IF NOT EXISTS jobs_date_status ON jobs (work_date, status);
+ALTER TABLE residents ADD COLUMN IF NOT EXISTS password_hash TEXT;
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS reward_points INT NOT NULL DEFAULT 1000
+    CHECK (reward_points >= 0);
+CREATE TABLE IF NOT EXISTS donation_causes (
+    id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL UNIQUE,
+    description TEXT NOT NULL DEFAULT '', active BOOLEAN NOT NULL DEFAULT TRUE);
+CREATE TABLE IF NOT EXISTS merchants (
+    id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL UNIQUE,
+    place TEXT NOT NULL DEFAULT '', active BOOLEAN NOT NULL DEFAULT TRUE);
+CREATE TABLE IF NOT EXISTS redemptions (
+    id BIGSERIAL PRIMARY KEY,
+    resident_id BIGINT NOT NULL REFERENCES residents(id),
+    merchant_id BIGINT NOT NULL REFERENCES merchants(id),
+    points INT NOT NULL CHECK (points > 0),
+    token_hash TEXT NOT NULL UNIQUE,
+    status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'confirmed', 'cancelled')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    confirmed_at TIMESTAMPTZ);
+CREATE TABLE IF NOT EXISTS wallet_entries (
+    id BIGSERIAL PRIMARY KEY,
+    resident_id BIGINT NOT NULL REFERENCES residents(id),
+    points_delta INT NOT NULL CHECK (points_delta <> 0),
+    entry_type TEXT NOT NULL
+        CHECK (entry_type IN ('work_reward', 'donation', 'merchant_redemption', 'refund')),
+    description TEXT NOT NULL,
+    application_id BIGINT REFERENCES applications(id),
+    cause_id BIGINT REFERENCES donation_causes(id),
+    redemption_id BIGINT REFERENCES redemptions(id),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE UNIQUE INDEX IF NOT EXISTS one_reward_per_application
+    ON wallet_entries(application_id) WHERE entry_type = 'work_reward';
+CREATE UNIQUE INDEX IF NOT EXISTS one_redemption_debit_per_redemption
+    ON wallet_entries(redemption_id) WHERE entry_type = 'merchant_redemption';
+CREATE UNIQUE INDEX IF NOT EXISTS one_refund_per_redemption
+    ON wallet_entries(redemption_id) WHERE entry_type = 'refund';
+CREATE INDEX IF NOT EXISTS wallet_entries_resident_created
+    ON wallet_entries(resident_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS redemptions_status_created
+    ON redemptions(status, created_at DESC);
 """
 
 _schema_ready = False
@@ -301,6 +355,29 @@ body.map-ready .mapwrap>.pin,body.map-ready .mapwrap>.me,body.map-ready .mapwrap
  box-shadow:0 -8px 16px var(--white)}
 .empty{padding:28px 8px;text-align:center;color:var(--gray600)}
 .empty b{color:var(--black);font-size:18px}
+.plain .card{padding:18px 0;border-bottom:1px solid var(--gray100)}
+.eyebrow{margin:0 0 6px;color:var(--gray600);font-size:13px;font-weight:700;
+ text-transform:uppercase;letter-spacing:.08em}
+.wallet-head{background:var(--gray50);padding:22px!important;border:0!important;border-radius:12px}
+.wallet-head h2{margin-bottom:4px}
+.balance{font-size:42px;font-weight:700;letter-spacing:-1.5px;margin:6px 0}
+.balance small{font-size:21px;letter-spacing:0}
+.wallet-row{display:flex;align-items:center;justify-content:space-between;gap:14px;
+ padding:14px 0;border-bottom:1px solid var(--gray100)}
+.wallet-row:last-child{border-bottom:0}
+.wallet-row small{display:block;color:var(--gray600);font-size:13px;margin-top:3px}
+.wallet-row strong{font-size:17px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.positive{color:#147D48}.negative{color:#5E5E5E}
+.voucher{background:var(--gray50);border-radius:12px;padding:20px!important}
+.voucher img{display:block;width:220px;height:220px;margin:16px auto;background:#fff;padding:10px}
+.small-link{display:inline-block;padding:10px 14px;border-radius:999px;background:var(--gray100);
+ text-decoration:none;font-weight:600}
+.merchant-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-top:16px}
+.merchant-grid a{display:flex;flex-direction:column;align-items:center;gap:5px;padding:12px;
+ background:var(--gray50);border-radius:10px;text-decoration:none;text-align:center}
+.merchant-grid img{width:88px;height:88px;background:white}
+.merchant-grid small{color:var(--gray600)}
+.mini-qr{width:72px;height:72px;background:#fff}
 /* PC: 왼쪽 시트 패널 + 오른쪽 지도 (지도 약 70%) */
 @media (min-width:861px){
  .panel{left:16px;right:auto;bottom:16px;top:84px;width:400px;height:auto;
@@ -311,12 +388,20 @@ body.map-ready .mapwrap>.pin,body.map-ready .mapwrap>.me,body.map-ready .mapwrap
 }
 @media (max-width:860px){
  .logo{font-size:17px;padding:10px 14px}.logo span{display:none}
- nav.topnav a{font-size:14px;padding:9px 12px}
+ nav.topnav{gap:5px;max-width:66vw;overflow-x:auto;scrollbar-width:none}
+ nav.topnav::-webkit-scrollbar{display:none}
+ nav.topnav a{font-size:13px;padding:9px 10px;white-space:nowrap}
  .panel h1{font-size:25px}
 }
 </style></head><body>
 <header class="top"><a class="logo" href="/">공공아르바이트<span>wonsandbox</span></a>
-<nav class="topnav"><a href="/jobs/new">기관 등록</a><a href="/admin">기관 현황</a></nav></header>
+<nav class="topnav">
+  {% if session.get('resident_id') %}<a href="/wallet">내 지갑</a>
+  <a href="/account/logout">나가기</a>
+  {% else %}<a href="/account/login">구직자 로그인</a>{% endif %}
+  {% if session.get('admin') %}<a href="/jobs/new">일자리 등록</a><a href="/admin">기관 관리</a><a href="/admin/wallet">포인트 관리</a>
+  {% else %}<a href="/login">기관 로그인</a>{% endif %}
+</nav></header>
 {% if msg %}<div class="msg">{{msg}}</div>{% endif %}
 {% if err %}<div class="err">{{err}}</div>{% endif %}
 {{ body|safe }}
@@ -337,6 +422,7 @@ def login():
     if request.method == "POST":
         given = request.form.get("password", "")
         if ADMIN_PASSWORD and hmac.compare_digest(given, ADMIN_PASSWORD):
+            session.clear()
             session["admin"] = True
             nxt = request.args.get("next") or "/admin"
             return redirect(nxt if nxt.startswith("/") else "/admin")
@@ -354,6 +440,106 @@ def login():
 @app.post("/logout")
 def logout():
     session.clear()
+    return redirect(url_for("index"))
+
+
+@app.route("/account/register", methods=["GET", "POST"])
+def resident_register():
+    if request.method == "POST":
+        name = request.form.get("name", "").strip()
+        phone = request.form.get("phone", "").strip()
+        village = request.form.get("village", "").strip()
+        password = request.form.get("password", "")
+        if not name or not phone or len(password) < 8:
+            return page(
+                '<div class="card"><h2>구직자 계정 만들기</h2>'
+                '<p class="err">이름과 휴대폰 번호를 입력하고, 비밀번호는 8자 이상으로 설정해 주세요.</p>'
+                + resident_register_form(name, phone, village) + '</div>'
+            ), 400
+        with db() as conn, conn.cursor() as cur:
+            cur.execute("SELECT id, name, password_hash FROM residents WHERE phone=%s FOR UPDATE",
+                        (phone,))
+            resident = cur.fetchone()
+            if resident and resident["password_hash"]:
+                return page(
+                    '<div class="card"><h2>구직자 계정 만들기</h2>'
+                    '<p class="err">이미 등록된 번호입니다. 로그인해 주세요.</p>'
+                    + resident_register_form(name, phone, village) + '</div>'
+                ), 409
+            if resident and resident["name"] != name:
+                return page(
+                    '<div class="card"><h2>계정 확인</h2>'
+                    '<p class="err">기존 신청 기록과 이름이 일치하지 않습니다. 기관에 문의해 주세요.</p></div>'
+                ), 409
+            if resident:
+                resident_id = resident["id"]
+                cur.execute(
+                    "UPDATE residents SET village=%s, password_hash=%s WHERE id=%s",
+                    (village, generate_password_hash(password), resident_id),
+                )
+            else:
+                cur.execute(
+                    """INSERT INTO residents(name, phone, village, password_hash)
+                       VALUES(%s,%s,%s,%s) RETURNING id""",
+                    (name, phone, village, generate_password_hash(password)),
+                )
+                resident_id = cur.fetchone()["id"]
+            conn.commit()
+        session.clear()
+        session["resident_id"] = resident_id
+        return redirect(url_for("wallet"))
+    return page('<div class="card"><h2>구직자 계정 만들기</h2>' +
+                resident_register_form() + '</div>')
+
+
+def resident_register_form(name="", phone="", village=""):
+    return f"""<form method="post">
+      <label>이름</label><input name="name" value="{e(name)}" required autocomplete="name">
+      <label>휴대폰 번호</label><input name="phone" value="{e(phone)}" required inputmode="tel"
+        autocomplete="tel" placeholder="010-0000-0000">
+      <label>거주 읍면동 (선택)</label><input name="village" value="{e(village)}" autocomplete="address-level3">
+      <label>비밀번호 (8자 이상)</label><input type="password" name="password" minlength="8" required
+        autocomplete="new-password">
+      <button class="big">계정 만들기</button>
+    </form><p class="muted">시범 운영용 계정입니다. 공개 서비스 전 휴대폰 본인 확인 연동이 필요합니다.</p>
+    <p><a href="/account/login">이미 계정이 있나요? 로그인</a></p>"""
+
+
+@app.route("/account/login", methods=["GET", "POST"])
+def resident_login():
+    if request.method == "POST":
+        phone = request.form.get("phone", "").strip()
+        password = request.form.get("password", "")
+        with db() as conn, conn.cursor() as cur:
+            cur.execute("SELECT id, password_hash FROM residents WHERE phone=%s", (phone,))
+            resident = cur.fetchone()
+        if resident and resident["password_hash"] and check_password_hash(
+                resident["password_hash"], password):
+            session.clear()
+            session["resident_id"] = resident["id"]
+            nxt = request.args.get("next") or url_for("wallet")
+            return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else url_for("wallet"))
+        return page(
+            '<div class="card"><h2>구직자 로그인</h2>'
+            '<p class="err">휴대폰 번호 또는 비밀번호를 확인해 주세요.</p>'
+            + resident_login_form(phone) + '</div>'
+        ), 401
+    return page('<div class="card"><h2>구직자 로그인</h2>' +
+                resident_login_form() + '</div>')
+
+
+def resident_login_form(phone=""):
+    return f"""<form method="post">
+      <label>휴대폰 번호</label><input name="phone" value="{e(phone)}" required inputmode="tel"
+        autocomplete="tel">
+      <label>비밀번호</label><input type="password" name="password" required autocomplete="current-password">
+      <button class="big">로그인</button>
+    </form><p><a href="/account/register">처음 이용하시나요? 계정 만들기</a></p>"""
+
+
+@app.get("/account/logout")
+def resident_logout():
+    session.pop("resident_id", None)
     return redirect(url_for("index"))
 
 
@@ -432,7 +618,7 @@ def index():
               <span class="s">{e(j['institution_name'])} · {e(j['place'])}</span>
               <span class="s">{when} · {seat}</span></span>
               <span class="right"><span class="pay">{j['pay_krw']:,}원</span>
-              <span class="per">일당</span></span></button>"""
+              <span class="per">일당 · {j['reward_points']:,}P</span></span></button>"""
         )
         x, y = pin_pos(j)
         mlat, mlng = job_latlng(j)
@@ -450,15 +636,11 @@ def index():
               <p class="meta">{e(j['institution_name'])} · {e(j['place'])}</p>
               <p class="meta">{when} · 모집 {j['capacity']}명 (확정 {j['confirmed_count']}명)</p>
               <p class="meta">{e(j['description'])}</p>
-              <div class="payrow"><span>일당</span><span class="pay">{j['pay_krw']:,}원</span></div>
+              <div class="payrow"><span>일당 · 사이버머니</span>
+                <span class="pay">{j['pay_krw']:,}원 · {j['reward_points']:,}P</span></div>
               <p class="muted">하루 하나만 신청할 수 있고, 아직 일하지 않은 분이 먼저 배정됩니다.</p>
-              <form method="post" action="/jobs/{j['id']}/apply">
-                <label>이름</label><input name="name" required autocomplete="name" placeholder="홍길동">
-                <label>휴대폰 번호</label><input name="phone" required inputmode="tel"
-                  autocomplete="tel" placeholder="010-0000-0000">
-                <label>거주 읍면동</label><input name="village" placeholder="예: 대평면">
-                <button class="big">이 일자리 신청하기</button>
-              </form></section>"""
+              {f'<form method="post" action="/jobs/{j["id"]}/apply"><button class="big">이 일자리 신청하기</button></form>' if session.get("resident_id") else '<a class="big" href="/account/login">로그인 후 신청하기</a>'}
+              </section>"""
         )
     listing = "".join(cards) or (
         '<div class="empty"><b>아직 등록된 일자리가 없습니다.</b><br>'
@@ -550,24 +732,14 @@ document.querySelectorAll('.chip').forEach(chip =>
 
 
 @app.post("/jobs/<int:job_id>/apply")
+@require_resident
 def apply_job(job_id):
-    name = request.form.get("name", "").strip()
-    phone = request.form.get("phone", "").strip()
-    village = request.form.get("village", "").strip()
-    if not name or not phone:
-        return redirect(url_for("index", err="이름과 휴대폰 번호를 입력해 주세요."))
+    resident_id = session.get("resident_id")
     with db() as conn, conn.cursor() as cur:
         cur.execute("SELECT work_date, status FROM jobs WHERE id=%s", (job_id,))
         job = cur.fetchone()
-        if not job or job["status"] != "open":
+        if not job or job["status"] != "open" or job["work_date"] < date.today():
             return redirect(url_for("index", err="모집이 마감된 일자리입니다."))
-        cur.execute(
-            """INSERT INTO residents(name, phone, village) VALUES(%s,%s,%s)
-               ON CONFLICT(phone) DO UPDATE SET name=EXCLUDED.name, village=EXCLUDED.village
-               RETURNING id""",
-            (name, phone, village),
-        )
-        resident_id = cur.fetchone()["id"]
         # 하루 하나: 같은 날 다른 일자리에 이미 신청했으면 막는다
         cur.execute(
             """SELECT 1 FROM applications WHERE resident_id=%s AND work_date=%s
@@ -593,12 +765,397 @@ def apply_job(job_id):
     return redirect(url_for("index", msg=msg))
 
 
+def wallet_balance(cur, resident_id):
+    cur.execute("SELECT COALESCE(SUM(points_delta), 0) AS balance FROM wallet_entries WHERE resident_id=%s",
+                (resident_id,))
+    return cur.fetchone()["balance"]
+
+
+@app.get("/wallet")
+@require_resident
+def wallet():
+    resident_id = session["resident_id"]
+    merchant_id = request.args.get("merchant_id", type=int)
+    redemption_token = request.args.get("code", "")
+    with db() as conn, conn.cursor() as cur:
+        cur.execute("SELECT name FROM residents WHERE id=%s", (resident_id,))
+        resident = cur.fetchone()
+        if not resident:
+            session.pop("resident_id", None)
+            return redirect(url_for("resident_login"))
+        balance = wallet_balance(cur, resident_id)
+        cur.execute("SELECT id, name, description FROM donation_causes WHERE active ORDER BY name")
+        causes = cur.fetchall()
+        cur.execute("SELECT id, name, place FROM merchants WHERE active ORDER BY name")
+        merchants = cur.fetchall()
+        cur.execute(
+            """SELECT w.points_delta, w.entry_type, w.description, w.created_at,
+                      r.id AS redemption_id,
+                      r.status AS redemption_status
+                 FROM wallet_entries w LEFT JOIN redemptions r ON r.id=w.redemption_id
+                WHERE w.resident_id=%s ORDER BY w.created_at DESC LIMIT 30""",
+            (resident_id,),
+        )
+        entries = cur.fetchall()
+        redemption = None
+        if redemption_token:
+            cur.execute(
+                """SELECT r.id, r.points, r.status, m.name AS merchant_name
+                     FROM redemptions r JOIN merchants m ON m.id=r.merchant_id
+                    WHERE r.resident_id=%s AND r.token_hash=%s""",
+                (resident_id, hashlib.sha256(redemption_token.encode()).hexdigest()),
+            )
+            redemption = cur.fetchone()
+    cause_options = "".join(
+        f'<option value="{c["id"]}">{e(c["name"])} — {e(c["description"])}</option>'
+        for c in causes
+    ) or '<option value="">등록된 기부처가 없습니다</option>'
+    merchant_options = "".join(
+        f'<option value="{m["id"]}" {"selected" if m["id"] == merchant_id else ""}>'
+        f'{e(m["name"])}{(" · " + e(m["place"])) if m["place"] else ""}</option>'
+        for m in merchants
+    ) or '<option value="">등록된 가맹점이 없습니다</option>'
+    history = "".join(
+        f"""<div class="wallet-row"><span><b>{e(w["description"])}</b>
+        <small>{w["created_at"].strftime("%Y-%m-%d %H:%M")} · {e(w["entry_type"])}
+        {(" · " + e(w["redemption_status"])) if w["redemption_status"] else ""}</small></span>
+        <strong class="{"positive" if w["points_delta"] > 0 else "negative"}">
+        {"+" if w["points_delta"] > 0 else ""}{w["points_delta"]:,}P</strong></div>"""
+        + (f"""<form method="post" action="/wallet/redemptions/{w["redemption_id"]}/refresh">
+        <button class="small">사용 QR 다시 열기</button></form>
+        <form method="post" action="/wallet/redemptions/{w["redemption_id"]}/cancel">
+        <button class="small">예약 취소</button></form>""" if w["redemption_status"] == "pending" else "")
+        for w in entries
+    ) or '<p class="muted">아직 적립·사용 내역이 없습니다.</p>'
+    voucher = ""
+    if redemption:
+        claim_url = url_for("merchant_claim", token=redemption_token, _external=True)
+        voucher_qr = (f'<img src="{url_for("redemption_qr", token=redemption_token)}" '
+                      'alt="가맹점 확인용 QR 코드">') if redemption["status"] == "pending" else ""
+        voucher_cancel = (
+            "<form method='post' action='/wallet/redemptions/" + str(redemption["id"]) +
+            "/cancel'><button class='small'>예약 취소 및 포인트 반환</button></form>"
+            if redemption["status"] == "pending" else ""
+        )
+        voucher = f"""<section class="card voucher"><h2>가맹점 사용 QR</h2>
+        <p>{e(redemption["merchant_name"])} · {redemption["points"]:,}P · {e(redemption["status"])}</p>
+        {voucher_qr}
+        <p class="muted">가맹점 담당자가 QR을 확인하면 사용이 완료됩니다. 아직 현금 결제 기능은 연결되지 않았습니다.</p>
+        {voucher_cancel}
+        <a class="small-link" href="{e(claim_url)}">확인 페이지 열기</a></section>"""
+    body = f"""<section class="card wallet-head">
+      <p class="eyebrow">구직자 지갑</p><h2>{e(resident["name"])}님</h2>
+      <p class="balance">{balance:,}<small> P</small></p><p class="muted">근무 완료 후 지급되는 포인트입니다. 임금과 별도이며 현금이 아닙니다.</p>
+    </section>
+    {voucher}
+    <section class="card"><h2>지역 가맹점에서 사용</h2>
+      <p class="muted">포인트를 먼저 예약하고 QR을 발급합니다. 가맹점 확인 후 사용 완료됩니다.</p>
+      <form method="post" action="/wallet/redeem">
+        <label>가맹점</label><select name="merchant_id" required>{merchant_options}</select>
+        <label>사용할 포인트</label><input type="number" name="points" min="1" max="{max(0, balance)}" required>
+        <button class="big">사용 QR 만들기</button>
+      </form>
+      <div class="merchant-grid">{"".join(f'<a href="/wallet?merchant_id={m["id"]}"><img src="/merchants/{m["id"]}/qr.svg" alt=""><b>{e(m["name"])}</b><small>{e(m["place"])}</small></a>' for m in merchants)}</div>
+    </section>
+    <section class="card"><h2>지역에 기부하기</h2>
+      <form method="post" action="/wallet/donate">
+        <label>기부처</label><select name="cause_id" required>{cause_options}</select>
+        <label>기부 포인트</label><input type="number" name="points" min="1" max="{max(0, balance)}" required>
+        <button class="big gray">포인트 기부하기</button>
+      </form>
+    </section>
+    <section class="card"><h2>포인트 내역</h2>{history}</section>"""
+    return page(body, msg=request.args.get("msg"), err=request.args.get("err"))
+
+
+@app.post("/wallet/donate")
+@require_resident
+def donate_points():
+    cause_id = request.form.get("cause_id", type=int)
+    points = request.form.get("points", type=int)
+    resident_id = session["resident_id"]
+    if not cause_id or not points or points < 1:
+        return redirect(url_for("wallet", err="기부처와 1포인트 이상의 금액을 선택해 주세요."))
+    with db() as conn, conn.cursor() as cur:
+        cur.execute("SELECT id FROM residents WHERE id=%s FOR UPDATE", (resident_id,))
+        if not cur.fetchone():
+            return redirect(url_for("resident_login"))
+        balance = wallet_balance(cur, resident_id)
+        cur.execute("SELECT name FROM donation_causes WHERE id=%s AND active", (cause_id,))
+        cause = cur.fetchone()
+        if not cause or points > balance:
+            return redirect(url_for("wallet", err="기부처 또는 포인트 잔액을 확인해 주세요."))
+        cur.execute(
+            """INSERT INTO wallet_entries(resident_id, points_delta, entry_type, description, cause_id)
+               VALUES(%s,%s,'donation',%s,%s)""",
+            (resident_id, -points, f"{cause['name']} 기부", cause_id),
+        )
+        conn.commit()
+    return redirect(url_for("wallet", msg=f"{points:,}P를 기부했습니다."))
+
+
+@app.post("/wallet/redeem")
+@require_resident
+def redeem_points():
+    merchant_id = request.form.get("merchant_id", type=int)
+    points = request.form.get("points", type=int)
+    resident_id = session["resident_id"]
+    if not merchant_id or not points or points < 1:
+        return redirect(url_for("wallet", err="가맹점과 1포인트 이상의 금액을 선택해 주세요."))
+    token = secrets.token_urlsafe(32)
+    token_hash = hashlib.sha256(token.encode()).hexdigest()
+    with db() as conn, conn.cursor() as cur:
+        cur.execute("SELECT id FROM residents WHERE id=%s FOR UPDATE", (resident_id,))
+        if not cur.fetchone():
+            return redirect(url_for("resident_login"))
+        balance = wallet_balance(cur, resident_id)
+        cur.execute("SELECT name FROM merchants WHERE id=%s AND active", (merchant_id,))
+        merchant = cur.fetchone()
+        if not merchant or points > balance:
+            return redirect(url_for("wallet", err="가맹점 또는 포인트 잔액을 확인해 주세요."))
+        cur.execute(
+            """INSERT INTO redemptions(resident_id, merchant_id, points, token_hash)
+               VALUES(%s,%s,%s,%s) RETURNING id""",
+            (resident_id, merchant_id, points, token_hash),
+        )
+        redemption_id = cur.fetchone()["id"]
+        cur.execute(
+            """INSERT INTO wallet_entries(resident_id, points_delta, entry_type, description, redemption_id)
+               VALUES(%s,%s,'merchant_redemption',%s,%s)""",
+            (resident_id, -points, f"{merchant['name']} 가맹점 사용 예약", redemption_id),
+        )
+        conn.commit()
+    return redirect(url_for("wallet", code=token, msg="사용 QR을 발급했습니다."))
+
+
+@app.post("/wallet/redemptions/<int:redemption_id>/cancel")
+@require_resident
+def cancel_redemption(redemption_id):
+    resident_id = session["resident_id"]
+    with db() as conn, conn.cursor() as cur:
+        cur.execute("SELECT id FROM residents WHERE id=%s FOR UPDATE", (resident_id,))
+        if not cur.fetchone():
+            return redirect(url_for("resident_login"))
+        cur.execute(
+            """UPDATE redemptions SET status='cancelled'
+                WHERE id=%s AND resident_id=%s AND status='pending'
+                RETURNING points, merchant_id""",
+            (redemption_id, resident_id),
+        )
+        redemption = cur.fetchone()
+        if not redemption:
+            return redirect(url_for("wallet", err="이미 처리됐거나 찾을 수 없는 예약입니다."))
+        cur.execute("SELECT name FROM merchants WHERE id=%s", (redemption["merchant_id"],))
+        merchant_name = cur.fetchone()["name"]
+        cur.execute(
+            """INSERT INTO wallet_entries(
+                   resident_id, points_delta, entry_type, description, redemption_id)
+               VALUES(%s,%s,'refund',%s,%s)
+               ON CONFLICT(redemption_id) WHERE entry_type='refund' DO NOTHING""",
+            (resident_id, redemption["points"], f"{merchant_name} 사용 예약 취소 반환", redemption_id),
+        )
+        conn.commit()
+    return redirect(url_for("wallet", msg="예약을 취소하고 포인트를 반환했습니다."))
+
+
+@app.post("/wallet/redemptions/<int:redemption_id>/refresh")
+@require_resident
+def refresh_redemption_qr(redemption_id):
+    resident_id = session["resident_id"]
+    token = secrets.token_urlsafe(32)
+    with db() as conn, conn.cursor() as cur:
+        cur.execute(
+            """UPDATE redemptions SET token_hash=%s
+                WHERE id=%s AND resident_id=%s AND status='pending'
+                RETURNING id""",
+            (hashlib.sha256(token.encode()).hexdigest(), redemption_id, resident_id),
+        )
+        if not cur.fetchone():
+            return redirect(url_for("wallet", err="다시 발급할 수 없는 QR입니다."))
+        conn.commit()
+    return redirect(url_for("wallet", code=token, msg="새 사용 QR을 발급했습니다. 이전 QR은 무효화됐습니다."))
+
+
+def qr_response(data):
+    code = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=6, border=2)
+    code.add_data(data)
+    code.make(fit=True)
+    image = code.make_image(image_factory=SvgPathImage)
+    return Response(image.to_string(), mimetype="image/svg+xml")
+
+
+@app.get("/merchants/<int:merchant_id>/qr.svg")
+def merchant_qr(merchant_id):
+    with db() as conn, conn.cursor() as cur:
+        cur.execute("SELECT id FROM merchants WHERE id=%s AND active", (merchant_id,))
+        if not cur.fetchone():
+            abort(404)
+    return qr_response(url_for("wallet", merchant_id=merchant_id, _external=True))
+
+
+@app.get("/wallet/redemption/<token>.svg")
+@require_resident
+def redemption_qr(token):
+    token_hash = hashlib.sha256(token.encode()).hexdigest()
+    with db() as conn, conn.cursor() as cur:
+        cur.execute(
+            """SELECT id FROM redemptions
+                WHERE resident_id=%s AND token_hash=%s AND status='pending'""",
+            (session["resident_id"], token_hash),
+        )
+        if not cur.fetchone():
+            abort(404)
+    return qr_response(url_for("merchant_claim", token=token, _external=True))
+
+
+@app.get("/admin/wallet")
+@require_admin
+def admin_wallet():
+    with db() as conn, conn.cursor() as cur:
+        cur.execute(
+            """SELECT r.id, r.points, r.created_at, m.name AS merchant_name,
+                      u.name AS resident_name, r.status
+                 FROM redemptions r JOIN merchants m ON m.id=r.merchant_id
+                 JOIN residents u ON u.id=r.resident_id
+                WHERE r.status='pending' ORDER BY r.created_at"""
+        )
+        pending = cur.fetchall()
+        cur.execute("SELECT id, name, place FROM merchants ORDER BY name")
+        merchants = cur.fetchall()
+        cur.execute("SELECT id, name, description FROM donation_causes ORDER BY name")
+        causes = cur.fetchall()
+    redemption_rows = "".join(
+        f"""<div class="wallet-row"><span><b>{e(r["merchant_name"])}</b>
+        <small>{e(r["resident_name"])} · {r["points"]:,}P · {r["created_at"].strftime("%Y-%m-%d %H:%M")}</small></span>
+        <form method="post" action="{url_for("admin_confirm_redemption", redemption_id=r["id"])}">
+          <button class="small">가맹점 확인 완료</button></form></div>"""
+        for r in pending
+    ) or '<p class="muted">확인 대기 중인 사용 요청이 없습니다.</p>'
+    merchant_rows = "".join(
+        f"""<div class="wallet-row"><span><b>{e(m["name"])}</b><small>{e(m["place"])}</small></span>
+        <img class="mini-qr" src="{url_for("merchant_qr", merchant_id=m["id"])}" alt="가맹점 QR"></div>"""
+        for m in merchants
+    ) or '<p class="muted">등록된 가맹점이 없습니다.</p>'
+    cause_rows = "".join(
+        f'<p>{e(c["name"])} <span class="muted">— {e(c["description"])}</span></p>'
+        for c in causes
+    ) or '<p class="muted">등록된 기부처가 없습니다.</p>'
+    body = f"""<section class="card"><p class="eyebrow">관리자 전용</p><h2>포인트 사용 관리</h2>
+      <p class="muted">QR 확인은 시범 운영 단계의 수동 승인입니다. 실제 정산·현금 결제와 연결되어 있지 않습니다.</p>
+      {redemption_rows}</section>
+    <section class="card"><h2>가맹점 등록</h2>{merchant_rows}
+      <form method="post" action="/admin/merchants">
+        <label>가맹점 이름</label><input name="name" required>
+        <label>주소 또는 지역</label><input name="place">
+        <button class="big">가맹점 추가</button>
+      </form></section>
+    <section class="card"><h2>기부처 등록</h2>{cause_rows}
+      <form method="post" action="/admin/donation-causes">
+        <label>기부처 이름</label><input name="name" required>
+        <label>설명</label><input name="description">
+        <button class="big gray">기부처 추가</button>
+      </form></section>"""
+    return page(body, msg=request.args.get("msg"), err=request.args.get("err"))
+
+
+@app.post("/admin/merchants")
+@require_admin
+def create_merchant():
+    name = request.form.get("name", "").strip()
+    place = request.form.get("place", "").strip()
+    if not name:
+        return redirect(url_for("admin_wallet", err="가맹점 이름을 입력해 주세요."))
+    with db() as conn, conn.cursor() as cur:
+        cur.execute(
+            """INSERT INTO merchants(name, place) VALUES(%s,%s)
+               ON CONFLICT(name) DO UPDATE SET place=EXCLUDED.place, active=TRUE""",
+            (name, place),
+        )
+        conn.commit()
+    return redirect(url_for("admin_wallet", msg="가맹점을 등록했습니다."))
+
+
+@app.post("/admin/donation-causes")
+@require_admin
+def create_donation_cause():
+    name = request.form.get("name", "").strip()
+    description = request.form.get("description", "").strip()
+    if not name:
+        return redirect(url_for("admin_wallet", err="기부처 이름을 입력해 주세요."))
+    with db() as conn, conn.cursor() as cur:
+        cur.execute(
+            """INSERT INTO donation_causes(name, description) VALUES(%s,%s)
+               ON CONFLICT(name) DO UPDATE SET description=EXCLUDED.description, active=TRUE""",
+            (name, description),
+        )
+        conn.commit()
+    return redirect(url_for("admin_wallet", msg="기부처를 등록했습니다."))
+
+
+@app.post("/admin/redemptions/<int:redemption_id>/confirm")
+@require_admin
+def admin_confirm_redemption(redemption_id):
+    with db() as conn, conn.cursor() as cur:
+        cur.execute(
+            """UPDATE redemptions SET status='confirmed', confirmed_at=now()
+                WHERE id=%s AND status='pending' RETURNING id""",
+            (redemption_id,),
+        )
+        if not cur.fetchone():
+            return redirect(url_for("admin_wallet", err="이미 처리됐거나 찾을 수 없는 사용 요청입니다."))
+        conn.commit()
+    return redirect(url_for("admin_wallet", msg="가맹점 사용을 확인했습니다."))
+
+
+@app.get("/merchant/claim/<token>")
+@require_admin
+def merchant_claim(token):
+    token_hash = hashlib.sha256(token.encode()).hexdigest()
+    with db() as conn, conn.cursor() as cur:
+        cur.execute(
+            """SELECT r.id, r.points, r.status, m.name AS merchant_name,
+                      u.name AS resident_name
+                 FROM redemptions r JOIN merchants m ON m.id=r.merchant_id
+                 JOIN residents u ON u.id=r.resident_id
+                WHERE r.token_hash=%s""",
+            (token_hash,),
+        )
+        redemption = cur.fetchone()
+    if not redemption:
+        abort(404)
+    body = f"""<section class="card"><p class="eyebrow">가맹점 QR 확인</p>
+      <h2>{e(redemption["merchant_name"])}</h2>
+      <p>{e(redemption["resident_name"])} · {redemption["points"]:,}P</p>
+      <p>상태: <b>{e(redemption["status"])}</b></p>
+      {"<form method='post'><button class='big'>사용 완료 확인</button></form>" if redemption["status"] == "pending" else ""}
+    </section>"""
+    return page(body)
+
+
+@app.post("/merchant/claim/<token>")
+@require_admin
+def confirm_merchant_claim(token):
+    token_hash = hashlib.sha256(token.encode()).hexdigest()
+    with db() as conn, conn.cursor() as cur:
+        cur.execute(
+            """UPDATE redemptions SET status='confirmed', confirmed_at=now()
+                WHERE token_hash=%s AND status='pending' RETURNING id""",
+            (token_hash,),
+        )
+        redemption = cur.fetchone()
+        if not redemption:
+            return redirect(url_for("admin_wallet", err="이미 처리됐거나 유효하지 않은 QR입니다."))
+        conn.commit()
+    return redirect(url_for("admin_wallet", msg="가맹점 사용을 확인했습니다."))
+
+
 @app.post("/applications/<int:application_id>/cancel")
 @require_admin
 def cancel_application(application_id):
     with db() as conn, conn.cursor() as cur:
         cur.execute(
-            "UPDATE applications SET status='cancelled' WHERE id=%s RETURNING job_id",
+            """UPDATE applications SET status='cancelled' WHERE id=%s
+                 AND status IN ('confirmed','waiting') RETURNING job_id""",
             (application_id,),
         )
         row = cur.fetchone()
@@ -625,6 +1182,8 @@ def new_job():
     <label>종료 시간</label><input type="time" name="end_time" value="13:00" required>
     <label>모집 인원</label><input type="number" name="capacity" value="1" min="1" required>
     <label>일당 (원)</label><input type="number" name="pay_krw" value="60000" min="0">
+    <label>근무 완료 포인트</label><input type="number" name="reward_points" value="1000" min="0">
+    <p class="muted">현금 임금과 별도인 사이버머니이며, 근무 완료 확인 후 1회 지급됩니다.</p>
     <label>등록 방식</label><select name="source">
       <option value="direct">기관 직접 입력</option>
       <option value="gathered">모아온 공고 등록</option></select>
@@ -644,15 +1203,16 @@ def create_job():
         institution_id = cur.fetchone()["id"]
         cur.execute(
             """INSERT INTO jobs(institution_id,title,description,place,latitude,longitude,
-                   work_date,start_time,end_time,capacity,pay_krw,source)
-               VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                   work_date,start_time,end_time,capacity,pay_krw,reward_points,source)
+               VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
             (
                 institution_id, f["title"].strip(), f.get("description", ""),
                 f.get("place", ""),
                 float(f["latitude"]) if f.get("latitude") else None,
                 float(f["longitude"]) if f.get("longitude") else None,
                 f["work_date"], f["start_time"], f["end_time"],
-                int(f["capacity"]), int(f.get("pay_krw") or 0), f.get("source", "direct"),
+                int(f["capacity"]), int(f.get("pay_krw") or 0),
+                int(f.get("reward_points") or 0), f.get("source", "direct"),
             ),
         )
         conn.commit()
@@ -693,8 +1253,9 @@ def admin():
                 for a in cur.fetchall()
             ) or '<p class="muted">신청자가 없습니다.</p>'
             sections.append(
-                f"""<div class="card"><h2>{e(j['title'])}</h2>
+                f"""<div class="card"><p class="eyebrow">기관 관리</p><h2>{e(j['title'])}</h2>
                 <p>{e(j['institution_name'])} · {j['work_date']} · 모집 {j['capacity']}명 · {j['status']}</p>
+                <p class="muted">일당 {j['pay_krw']:,}원 · 완료 보상 {j['reward_points']:,}P</p>
                 {rows}
                 <form method="post" action="/jobs/{j['id']}/toggle">
                 <button class="big gray">{'모집 다시 열기' if j['status']!='open' else '모집 마감하기'}</button>
@@ -711,14 +1272,33 @@ def application_action(application_id, action):
         abort(404)
     with db() as conn, conn.cursor() as cur:
         cur.execute(
-            "UPDATE applications SET status=%s WHERE id=%s RETURNING job_id",
+            """UPDATE applications SET status=%s WHERE id=%s AND status='confirmed'
+               RETURNING job_id, resident_id""",
             (action, application_id),
         )
         row = cur.fetchone()
-        if row and action == "absent":
-            recompute_assignments(cur, row["job_id"])  # 불참 시 다음 대기자 승격
+        if not row:
+            return redirect(url_for("admin", err="확정 상태인 신청만 변경할 수 있습니다."))
+        completed_points = 0
+        if action == "absent":
+            recompute_assignments(cur, row["job_id"])
+        else:
+            cur.execute("SELECT title, reward_points FROM jobs WHERE id=%s", (row["job_id"],))
+            job = cur.fetchone()
+            completed_points = job["reward_points"]
+            if job["reward_points"] > 0:
+                cur.execute(
+                    """INSERT INTO wallet_entries(
+                           resident_id, points_delta, entry_type, description, application_id)
+                       VALUES(%s,%s,'work_reward',%s,%s)
+                       ON CONFLICT(application_id) WHERE entry_type='work_reward' DO NOTHING""",
+                    (row["resident_id"], job["reward_points"],
+                     f"{job['title']} 근무 완료 보상", application_id),
+                )
         conn.commit()
-    return redirect(url_for("admin", msg="기록했습니다."))
+    message = (f"근무 완료로 기록하고 {completed_points:,}P를 지급했습니다."
+               if action == "done" else "불참으로 기록했습니다.")
+    return redirect(url_for("admin", msg=message))
 
 
 @app.post("/jobs/<int:job_id>/toggle")

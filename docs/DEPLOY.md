@@ -23,7 +23,8 @@ systemctl --user enable --now public-jobs-deploy.timer
 ```
 DB 비밀번호는 저장소에 넣지 않는다. `~/public-jobs/.env`에 따로 둔다 (gitignore 대상).
 
-## 현재 한계
-- 지금 저장소에는 DB 구조(schema.sql)와 PostgreSQL 구성만 있고 앱 코드는 아직 없다.
-  이 배포 자동화는 DB까지만 띄운다. 다음 단계에서 앱 골격을 올리면 같은 방식으로 함께 배포된다.
-- 스키마 변경은 docker-entrypoint-initdb.d가 최초 1회만 실행되므로, 이후 변경은 마이그레이션 파일로 따로 관리해야 한다.
+## 현재 구성과 한계
+- Flask 앱과 PostgreSQL을 함께 배포한다. 앱은 `8080`, DB는 앱 컨테이너 내부에서만 접근한다.
+- 새 DB는 `db/schema.sql`로 초기화한다. 앱 시작 후 첫 요청 시 기존 DB에 누락된 포인트 테이블/컬럼을 보완한다.
+- 포인트는 시범용 원장이다. SMS 본인 확인, 가맹점별 인증 계정, 결제/정산 연동은 아직 없다.
+- `ADMIN_PASSWORD`와 장기 `SECRET_KEY`를 `.env`에 설정하고, 공개 운영 전에는 HTTPS와 SMS 인증·가맹점 승인 절차를 검토한다.
