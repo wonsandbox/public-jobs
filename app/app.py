@@ -673,9 +673,9 @@ let map = null; const markers = {};
 if (window.L) {
   map = L.map('map', {zoomControl:false, attributionControl:true})
          .setView([35.1800, 128.1070], 13);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-    maxZoom: 19, subdomains: 'abcd',
-    attribution: '&copy; OpenStreetMap contributors &copy; CARTO'
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
   }).addTo(map);
   const bounds = [];
   MAP_JOBS.forEach(j => {
