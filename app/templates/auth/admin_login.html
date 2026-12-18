@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}기관 로그인 · 공공아르바이트{% endblock %}
+{% block body %}
+<main class="plain">
+  <div class="card">
+    <p class="eyebrow">기관·관리자 전용</p>
+    <h2>기관 로그인</h2>
+    <p class="muted">일자리 등록, 신청자 배정·출근 관리, 가맹점 QR 승인은 기관 로그인 후 이용할 수 있습니다.</p>
+    <form method="post">
+      <label class="field-label">기관 비밀번호</label>
+      <input type="password" name="password" required autofocus>
+      <button class="big" type="submit">기관 관리로 들어가기</button>
+    </form>
+  </div>
+</main>
+{% endblock %}

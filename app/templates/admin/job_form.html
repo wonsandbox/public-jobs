@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+{% block title %}{{ '일자리 수정' if mode == 'edit' else '일자리 등록' }} · 공공아르바이트{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+{% endblock %}
+{% block body %}
+<main class="plain">
+  <p class="eyebrow">기관 파트너 허브</p>
+  <h1 class="page-title">{{ '일자리 수정' if mode == 'edit' else '새 일자리 등록' }}</h1>
+
+  {% if mode == 'new' and templates %}
+    <section class="card flat" style="padding:14px;margin:12px 0">
+      <label class="field-label" style="margin-top:0">지난 공고에서 불러오기 (빠른 등록)</label>
+      <div style="display:flex;gap:8px;align-items:center">
+        <select onchange="if(this.value) location.href='/jobs/new?copy_from=' + this.value" style="margin:4px 0 0;background:var(--white)">
+          <option value="">기존 공고 선택...</option>
+          {% for t in templates %}
+            <option value="{{ t.id }}">{{ t.institution_name }} — {{ t.title }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </section>
+  {% endif %}
+
+  <section class="card">
+    <form method="post" action="{{ '/jobs/' ~ job.id ~ '/edit' if mode == 'edit' else '/jobs' }}">
+      <label class="field-label">기관 이름</label>
+      <input name="institution" value="{{ job.institution_name if job else '' }}" {{ 'readonly' if mode == 'edit' else 'required' }} placeholder="예: 진주시청 환경과">
+
+      <div class="form-grid-2">
+        <div>
+          <label class="field-label">직종 카테고리</label>
+          <select name="category">
+            {% set cur_cat = job.category if job else 'general' %}
+            {% for cat in CATEGORIES %}
+              <option value="{{ cat.key }}" {{ 'selected' if cur_cat == cat.key else '' }}>{{ cat.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="field-label">등록 방식</label>
+          <select name="source">
+            <option value="direct" {{ 'selected' if not job or job.source == 'direct' else '' }}>기관 직접 입력</option>
+            <option value="gathered" {{ 'selected' if job and job.source == 'gathered' else '' }}>모아온 공고 등록</option>
+          </select>
+        </div>
+      </div>
+
+      <label class="field-label">일자리 제목</label>
+      <input name="title" value="{{ job.title if job else '' }}" required placeholder="예: 공원 환경정비 및 안내 보조">
+
+      <label class="field-label">업무 설명</label>
+      <textarea name="description" placeholder="구체적인 업무 내용과 집결 방법을 안내해 주세요.">{{ job.description if job else '' }}</textarea>
+
+      <label class="field-label">준비물 및 복장 안내 (선택)</label>
+      <input name="requirements" value="{{ job.requirements if job else '' }}" placeholder="예: 편한 운동화, 작업용 장갑 현장 지급">
+
+      <label class="field-label">근무 장소 (주소 또는 건물명)</label>
+      <input name="place" value="{{ job.place if job else '' }}" placeholder="예: 진주시 진양호공원 입구">
+
+      <label class="field-label">지도에서 위치 선택 (지도를 클릭하면 좌표가 자동 입력됩니다)</label>
+      <div id="picker-map" style="height:240px;border-radius:12px;margin:6px 0 10px;border:1px solid var(--gray200)"></div>
+      <div class="form-grid-2">
+        <div>
+          <label class="field-label">위도 (선택)</label>
+          <input name="latitude" id="lat-input" inputmode="decimal" value="{{ job.latitude if job and job.latitude is not none else '' }}" placeholder="예: 35.1800">
+        </div>
+        <div>
+          <label class="field-label">경도 (선택)</label>
+          <input name="longitude" id="lng-input" inputmode="decimal" value="{{ job.longitude if job and job.longitude is not none else '' }}" placeholder="예: 128.1070">
+        </div>
+      </div>
+
+      <div class="form-grid-2">
+        <div>
+          <label class="field-label">근무 날짜</label>
+          <input type="date" name="work_date" value="{{ default_date }}" required>
+        </div>
+        <div>
+          <label class="field-label">모집 인원</label>
+          <input type="number" name="capacity" value="{{ job.capacity if job else 1 }}" min="1" required>
+        </div>
+      </div>
+
+      <div class="form-grid-2">
+        <div>
+          <label class="field-label">시작 시간</label>
+          <input type="time" name="start_time" id="start-time" value="{{ job.start_time|hm if job else '09:00' }}" required>
+        </div>
+        <div>
+          <label class="field-label">종료 시간</label>
+          <input type="time" name="end_time" id="end-time" value="{{ job.end_time|hm if job else '13:00' }}" required>
+        </div>
+      </div>
+
+      <div class="form-grid-2">
+        <div>
+          <label class="field-label">일당 (원)</label>
+          <input type="number" name="pay_krw" id="pay-input" value="{{ job.pay_krw if job else 60000 }}" min="0">
+        </div>
+        <div>
+          <label class="field-label">완료 포인트 (사이버머니)</label>
+          <input type="number" name="reward_points" value="{{ job.reward_points if job else 1000 }}" min="0">
+        </div>
+      </div>
+
+      <p class="muted" id="wage-preview" style="margin:-4px 0 14px;font-weight:600;color:var(--blue)"></p>
+
+      <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:18px">
+        <label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer">
+          <input type="checkbox" name="beginner_friendly" value="1" {{ 'checked' if not job or job.beginner_friendly else '' }}>
+          <span>초보 가능</span>
+        </label>
+        <label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer">
+          <input type="checkbox" name="urgent" value="1" {{ 'checked' if job and job.urgent else '' }}>
+          <span>긴급 모집 강조</span>
+        </label>
+      </div>
+
+      <button class="big" type="submit">{{ '수정 내용 저장하기' if mode == 'edit' else '일자리 등록하기' }}</button>
+    </form>
+  </section>
+</main>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const latInput = document.getElementById('lat-input');
+const lngInput = document.getElementById('lng-input');
+const initLat = parseFloat(latInput.value) || {{ jinju_center[0] }};
+const initLng = parseFloat(lngInput.value) || {{ jinju_center[1] }};
+
+if (window.L) {
+  const pickerMap = L.map('picker-map').setView([initLat, initLng], 13);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+    maxZoom: 19, subdomains: 'abcd', attribution: '&copy; OpenStreetMap &copy; CARTO'
+  }).addTo(pickerMap);
+
+  let pin = null;
+  if (latInput.value && lngInput.value) {
+    pin = L.marker([initLat, initLng]).addTo(pickerMap);
+  }
+  pickerMap.on('click', ev => {
+    const { lat, lng } = ev.latlng;
+    latInput.value = lat.toFixed(5);
+    lngInput.value = lng.toFixed(5);
+    if (pin) pin.setLatLng([lat, lng]);
+    else pin = L.marker([lat, lng]).addTo(pickerMap);
+  });
+}
+
+function updateWagePreview() {
+  const s = document.getElementById('start-time').value;
+  const e = document.getElementById('end-time').value;
+  const p = parseInt(document.getElementById('pay-input').value || '0', 10);
+  if (!s || !e) return;
+  const [sh, sm] = s.split(':').map(Number);
+  const [eh, em] = e.split(':').map(Number);
+  let mins = (eh * 60 + em) - (sh * 60 + sm);
+  if (mins <= 0) mins += 24 * 60;
+  const hrs = Math.max(0.5, mins / 60);
+  const hourly = Math.round(p / hrs);
+  document.getElementById('wage-preview').textContent =
+    `예상 근무 ${hrs.toFixed(1)}시간 · 환산 시급 약 ${hourly.toLocaleString()}원`;
+}
+['start-time', 'end-time', 'pay-input'].forEach(id =>
+  document.getElementById(id).addEventListener('input', updateWagePreview)
+);
+updateWagePreview();
+</script>
+{% endblock %}

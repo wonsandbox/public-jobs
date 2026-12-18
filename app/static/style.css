@@ -1,0 +1,1115 @@
+/* Uber Base Design System — 공공아르바이트 */
+:root {
+  --black: #000000;
+  --white: #FFFFFF;
+  --gray50: #F6F6F6;
+  --gray100: #EEEEEE;
+  --gray200: #E2E2E2;
+  --gray300: #CBCBCB;
+  --gray500: #757575;
+  --gray600: #545454;
+  --blue: #276EF1;
+  --green: #05944F;
+  --amber: #D97706;
+  --amber-bg: #FEF3C7;
+  --red: #E11900;
+  --red-bg: #FEE2E2;
+  --nav-h: 64px;
+  --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.14);
+  --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.22);
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--white);
+  color: var(--black);
+  font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Segoe UI", "Malgun Gothic", sans-serif;
+  font-size: 16px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+a { color: inherit; }
+
+.tabular { font-variant-numeric: tabular-nums; }
+
+/* ---- Top Floating Header ---- */
+header.top {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: max(12px, env(safe-area-inset-top)) 16px 12px;
+  pointer-events: none;
+}
+
+header.top.solid {
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--gray100);
+  pointer-events: auto;
+}
+
+header.top > * { pointer-events: auto; }
+
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 800;
+  font-size: 17px;
+  letter-spacing: -0.03em;
+  text-decoration: none;
+  background: var(--white);
+  color: var(--black);
+  border-radius: 999px;
+  padding: 10px 16px;
+  box-shadow: var(--shadow-sm);
+  white-space: nowrap;
+}
+
+.logo-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--blue);
+  display: inline-block;
+}
+
+.logo span.sub {
+  font-weight: 500;
+  color: var(--gray600);
+  font-size: 13px;
+}
+
+nav.topnav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 42px;
+  padding: 8px 15px;
+  border-radius: 999px;
+  background: var(--white);
+  color: var(--black);
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 600;
+  border: 0;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  white-space: nowrap;
+  font-family: inherit;
+}
+
+.pill-btn.dark {
+  background: var(--black);
+  color: var(--white);
+}
+
+.pill-btn:active { transform: scale(0.97); }
+
+/* ---- Mobile Bottom Tab Bar (Uber Navigation) ---- */
+nav.bottom-nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 70;
+  background: var(--white);
+  border-top: 1px solid var(--gray100);
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+}
+
+nav.bottom-nav a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  text-decoration: none;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--gray500);
+  padding: 4px 0;
+  position: relative;
+}
+
+nav.bottom-nav a.active {
+  color: var(--black);
+}
+
+nav.bottom-nav svg {
+  width: 22px;
+  height: 22px;
+}
+
+.nav-badge {
+  position: absolute;
+  top: 1px;
+  right: calc(50% - 17px);
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--blue);
+  color: var(--white);
+  font-size: 10px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (min-width: 861px) {
+  nav.bottom-nav {
+    display: none;
+  }
+}
+
+@media (max-width: 860px) {
+  .desktop-only { display: none !important; }
+  .logo span.sub { display: none; }
+}
+
+/* ---- Toast Alerts ---- */
+.toast {
+  position: fixed;
+  top: 72px;
+  left: 16px;
+  right: 16px;
+  z-index: 90;
+  border-radius: 12px;
+  padding: 14px 16px;
+  font-weight: 600;
+  font-size: 15px;
+  background: var(--black);
+  color: var(--white);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  animation: slideDown 0.24s ease;
+}
+
+.toast.err { background: var(--red); }
+
+.toast button {
+  background: transparent;
+  border: 0;
+  color: var(--white);
+  font-size: 20px;
+  cursor: pointer;
+  padding: 0 4px;
+}
+
+@keyframes slideDown {
+  from { opacity: 0; transform: translateY(-10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (min-width: 861px) {
+  .toast { left: auto; right: 20px; width: 400px; }
+}
+
+/* ---- Common Controls ---- */
+main.plain {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 84px 20px calc(88px + env(safe-area-inset-bottom));
+}
+
+main.plain.wide {
+  max-width: 1020px;
+}
+
+.page-title {
+  margin: 4px 0 6px;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.eyebrow {
+  margin: 0 0 6px;
+  color: var(--gray600);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.muted { color: var(--gray600); font-size: 14px; }
+
+.card {
+  background: var(--white);
+  border-radius: 16px;
+  padding: 20px;
+  border: 1px solid var(--gray100);
+  margin-bottom: 14px;
+}
+
+.card.flat {
+  border: 0;
+  background: var(--gray50);
+}
+
+.card h2 {
+  margin: 0 0 12px;
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+/* Uber Full-Width CTA */
+.big {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 54px;
+  padding: 14px 20px;
+  font-size: 16px;
+  font-weight: 700;
+  border: 0;
+  border-radius: 10px;
+  background: var(--black);
+  color: var(--white);
+  cursor: pointer;
+  text-align: center;
+  text-decoration: none;
+  font-family: inherit;
+  transition: transform 0.1s ease, background 0.15s ease;
+}
+
+.big:active { transform: scale(0.985); }
+.big.gray { background: var(--gray100); color: var(--black); }
+.big.gray:hover { background: var(--gray200); }
+.big.blue { background: var(--blue); color: var(--white); }
+.big.green { background: var(--green); color: var(--white); }
+.big.red { background: var(--red); color: var(--white); }
+.big[disabled] { opacity: 0.45; cursor: not-allowed; }
+
+button.small, a.small {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 38px;
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--gray100);
+  color: var(--black);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+  font-family: inherit;
+}
+
+button.small.dark, a.small.dark { background: var(--black); color: var(--white); }
+button.small.blue, a.small.blue { background: #EBF2FE; color: var(--blue); }
+button.small.green, a.small.green { background: #E6F6EE; color: var(--green); }
+button.small.red, a.small.red { background: var(--red-bg); color: var(--red); }
+
+/* Uber Gray Input Wells */
+input, select, textarea {
+  width: 100%;
+  min-height: 52px;
+  padding: 13px 15px;
+  font-size: 16px;
+  font-family: inherit;
+  margin: 6px 0 14px;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  background: var(--gray50);
+  color: var(--black);
+}
+
+input[type="checkbox"], input[type="radio"] {
+  width: auto;
+  min-height: auto;
+  margin: 0;
+}
+
+textarea { min-height: 92px; resize: vertical; }
+
+input:focus, select:focus, textarea:focus {
+  outline: none;
+  border-color: var(--black);
+  background: var(--white);
+}
+
+label.field-label {
+  display: block;
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--gray600);
+  margin-top: 4px;
+}
+
+.form-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+@media (max-width: 600px) {
+  .form-grid-2 { grid-template-columns: 1fr; gap: 0; }
+}
+
+/* Status Badges */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.badge.black { background: var(--black); color: var(--white); }
+.badge.green { background: #E6F6EE; color: var(--green); }
+.badge.amber { background: var(--amber-bg); color: #92400E; }
+.badge.blue { background: #EBF2FE; color: var(--blue); }
+.badge.red { background: var(--red-bg); color: var(--red); }
+.badge.gray { background: var(--gray100); color: var(--gray600); }
+
+/* ================================================================
+   HOME SCREEN — UBER MAP + 3-STAGE DRAGGABLE SHEET
+   ================================================================ */
+.shell {
+  position: relative;
+  height: 100dvh;
+  overflow: hidden;
+  background: #EDEDED;
+}
+
+.mapwrap {
+  position: absolute;
+  inset: 0;
+  background: #EDEDED;
+}
+
+#map {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: #EDEDED;
+}
+
+.leaflet-tile-pane {
+  filter: grayscale(1) contrast(0.95) brightness(1.03);
+}
+
+.leaflet-container { outline: none; font-family: inherit; }
+.leaflet-control-attribution { font-size: 10px; background: rgba(255,255,255,0.85); color: var(--gray600); }
+
+/* Custom Uber Pay Pill Pins */
+.mappin {
+  background: var(--black);
+  color: var(--white);
+  font-weight: 800;
+  font-size: 14px;
+  border-radius: 999px;
+  padding: 8px 13px;
+  min-height: 38px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  position: relative;
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.mappin::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  transform: translateX(-50%);
+  border: 5px solid transparent;
+  border-top: 7px solid var(--black);
+  border-bottom: 0;
+}
+
+.mappin .pin-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #22C55E;
+}
+
+.mappin.urgent .pin-dot { background: #F59E0B; }
+
+.mappin.sel {
+  background: var(--white);
+  color: var(--black);
+  box-shadow: 0 0 0 2.5px var(--black), 0 8px 20px rgba(0, 0, 0, 0.3);
+  transform: scale(1.08);
+  z-index: 20;
+}
+
+.mappin.sel::after { border-top-color: var(--black); }
+
+/* Locate Me Button */
+.map-fab {
+  position: fixed;
+  right: 16px;
+  bottom: calc(49dvh + 14px);
+  z-index: 25;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--white);
+  color: var(--black);
+  border: 0;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: bottom 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.map-fab:active { transform: scale(0.95); }
+
+@media (min-width: 861px) {
+  .map-fab { bottom: 28px; right: 24px; }
+}
+
+/* Live Active Trip Banner (Uber "Your driver is arriving") */
+.live-trip-banner {
+  position: fixed;
+  top: 68px;
+  left: 16px;
+  right: 16px;
+  z-index: 40;
+  background: var(--black);
+  color: var(--white);
+  border-radius: 14px;
+  padding: 13px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  box-shadow: var(--shadow-lg);
+  text-decoration: none;
+}
+
+.live-trip-pulse {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #22C55E;
+  box-shadow: 0 0 0 5px rgba(34, 197, 94, 0.28);
+  flex: none;
+}
+
+@media (min-width: 861px) {
+  .live-trip-banner {
+    left: auto;
+    right: 20px;
+    width: 390px;
+  }
+}
+
+/* Bottom Sheet / Left Panel */
+.panel {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: var(--nav-h);
+  z-index: 30;
+  background: var(--white);
+  border-radius: 20px 20px 0 0;
+  box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.14);
+  height: 46dvh;
+  display: flex;
+  flex-direction: column;
+  padding: 0 18px;
+  transition: height 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.panel.dragging { transition: none; }
+.panel.snap-collapsed { height: 22dvh; }
+.panel.snap-half { height: 48dvh; }
+.panel.snap-expanded { height: calc(100dvh - 64px - var(--nav-h)); }
+
+.grab-zone {
+  flex: none;
+  padding: 10px 0 6px;
+  cursor: grab;
+  touch-action: none;
+}
+
+.grab {
+  width: 40px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--gray300);
+  margin: 0 auto;
+}
+
+.panel-header {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.panel h1 {
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+  margin: 0;
+}
+
+/* Uber "Where to?" Search Bar */
+.searchbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--gray100);
+  border-radius: 999px;
+  padding: 4px 8px 4px 16px;
+  min-height: 50px;
+  margin-bottom: 10px;
+}
+
+.searchbar .glyph {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+
+.searchbar .glyph .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--black); }
+.searchbar .glyph .line { width: 2px; height: 9px; background: var(--gray300); }
+.searchbar .glyph .sq { width: 7px; height: 7px; background: var(--black); }
+
+.searchbar input {
+  border: 0;
+  background: transparent;
+  margin: 0;
+  padding: 0;
+  min-height: 42px;
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.searchbar input:focus { outline: none; border: 0; background: transparent; }
+
+.searchbar .when-pill {
+  flex: none;
+  background: var(--white);
+  border: 0;
+  border-radius: 999px;
+  padding: 7px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--black);
+  cursor: pointer;
+  margin: 0;
+  min-height: 36px;
+  width: auto;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+}
+
+/* Uber Category Service Tiles */
+.cat-strip {
+  flex: none;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 0 10px;
+  scrollbar-width: none;
+}
+.cat-strip::-webkit-scrollbar { display: none; }
+
+.cat-tile {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 64px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 2px solid transparent;
+  background: var(--gray50);
+  color: var(--black);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.cat-tile.on {
+  background: var(--black);
+  color: var(--white);
+}
+
+/* Quick Filter & Sort Chips */
+.chips {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  overflow-x: auto;
+  padding: 0 0 10px;
+  scrollbar-width: none;
+}
+.chips::-webkit-scrollbar { display: none; }
+
+.chip {
+  flex: none;
+  min-height: 34px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--gray200);
+  background: var(--white);
+  color: var(--black);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.chip.on {
+  background: var(--black);
+  color: var(--white);
+  border-color: var(--black);
+}
+
+select.chip-select {
+  width: auto;
+  min-height: 34px;
+  padding: 5px 12px;
+  margin: 0;
+  border-radius: 999px;
+  border: 1px solid var(--gray200);
+  background: var(--white);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Job List */
+#list {
+  flex: 1;
+  overflow-y: auto;
+  padding-bottom: 18px;
+}
+
+.job {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  text-align: left;
+  background: var(--white);
+  cursor: pointer;
+  border: 2px solid transparent;
+  border-radius: 14px;
+  padding: 12px 10px;
+  margin: 0 0 4px;
+  font: inherit;
+  color: var(--black);
+  transition: background 0.12s ease;
+}
+
+.job:hover { background: var(--gray50); }
+.job + .job { border-top: 1px solid var(--gray100); border-radius: 12px; }
+.job.sel { border-color: var(--black); background: var(--gray50); }
+
+.job .thumb {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: 12px;
+  background: var(--gray100);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+.job .thumb .urgent-dot {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--red);
+  border: 2px solid var(--white);
+}
+
+.job .mid { flex: 1; min-width: 0; }
+.job .t {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.job .t-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.job .s {
+  display: block;
+  color: var(--gray600);
+  font-size: 13px;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.job .right {
+  text-align: right;
+  flex: none;
+}
+
+.job .right .pay {
+  display: block;
+  font-size: 16px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.job .right .per {
+  display: block;
+  color: var(--gray600);
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+/* Detail Confirm Sheet (Uber Ride Confirm) */
+.sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 80;
+  background: var(--white);
+  border-radius: 20px 20px 0 0;
+  box-shadow: 0 -6px 32px rgba(0, 0, 0, 0.24);
+  padding: 0 20px calc(16px + env(safe-area-inset-bottom));
+  max-height: 90dvh;
+  overflow-y: auto;
+  display: none;
+}
+
+.sheet.open {
+  display: block;
+  animation: slideUpSheet 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes slideUpSheet {
+  from { transform: translateY(36px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+.sheet-top-actions {
+  position: sticky;
+  top: 0;
+  background: var(--white);
+  padding: 12px 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 5;
+}
+
+.icon-circle-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 0;
+  background: var(--gray100);
+  color: var(--black);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 18px;
+  text-decoration: none;
+}
+
+.sheet h2 {
+  margin: 4px 0 6px;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.earnings-box {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  background: var(--gray50);
+  border-radius: 14px;
+  padding: 14px;
+  margin: 14px 0;
+  text-align: center;
+}
+
+.earnings-box strong {
+  display: block;
+  font-size: 18px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.earnings-box span {
+  font-size: 12px;
+  color: var(--gray600);
+}
+
+.priority-box {
+  background: #EBF2FE;
+  color: #1E40AF;
+  border-radius: 12px;
+  padding: 12px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  margin: 12px 0;
+}
+
+.sheet-cta-bar {
+  position: sticky;
+  bottom: 0;
+  background: linear-gradient(to top, var(--white) 80%, rgba(255,255,255,0));
+  padding: 14px 0 4px;
+  margin-top: 12px;
+}
+
+/* Desktop Left Drawer */
+@media (min-width: 861px) {
+  .panel {
+    left: 16px;
+    right: auto;
+    bottom: 16px;
+    top: 76px;
+    width: 420px;
+    height: auto !important;
+    border-radius: 18px;
+    box-shadow: var(--shadow-lg);
+  }
+  .grab-zone { display: none; }
+  .panel-header { padding-top: 18px; }
+  .sheet {
+    left: 16px;
+    right: auto;
+    bottom: 16px;
+    width: 420px;
+    border-radius: 18px;
+    max-height: calc(100dvh - 92px);
+    box-shadow: var(--shadow-lg);
+  }
+}
+
+/* ================================================================
+   WALLET, MY JOBS, ACCOUNT & ADMIN CARDS
+   ================================================================ */
+.uber-wallet-card {
+  background: linear-gradient(135deg, #111111 0%, #27272A 100%);
+  color: var(--white);
+  border-radius: 18px;
+  padding: 24px;
+  margin-bottom: 16px;
+  box-shadow: var(--shadow-sm);
+}
+
+.uber-wallet-card .eyebrow { color: #A1A1AA; }
+.uber-wallet-card .balance {
+  font-size: 40px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  margin: 6px 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.kpi-tile {
+  background: var(--gray50);
+  border-radius: 14px;
+  padding: 14px 16px;
+}
+
+.kpi-tile small { display: block; color: var(--gray600); font-size: 12px; font-weight: 600; }
+.kpi-tile strong { display: block; font-size: 22px; font-weight: 800; margin-top: 4px; font-variant-numeric: tabular-nums; }
+
+.seg-tabs {
+  display: flex;
+  gap: 6px;
+  background: var(--gray100);
+  padding: 4px;
+  border-radius: 12px;
+  margin-bottom: 16px;
+}
+
+.seg-tabs a {
+  flex: 1;
+  text-align: center;
+  text-decoration: none;
+  padding: 9px 10px;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--gray600);
+}
+
+.seg-tabs a.active {
+  background: var(--white);
+  color: var(--black);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
+}
+
+/* Progress Stepper */
+.stepper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin: 14px 0;
+}
+
+.step-node {
+  flex: 1;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--gray500);
+}
+
+.step-bar {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--gray200);
+  margin-bottom: 6px;
+}
+
+.step-node.done .step-bar { background: var(--green); }
+.step-node.done { color: var(--green); }
+.step-node.current .step-bar { background: var(--blue); }
+.step-node.current { color: var(--blue); }
+
+/* Wallet rows */
+.wallet-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--gray100);
+}
+.wallet-row:last-child { border-bottom: 0; }
+.wallet-row small { display: block; color: var(--gray600); font-size: 13px; margin-top: 2px; }
+
+.positive { color: var(--green); font-weight: 700; }
+.negative { color: var(--gray600); font-weight: 700; }
+
+.voucher {
+  background: var(--gray50);
+  border: 2px solid var(--black);
+  border-radius: 16px;
+  padding: 20px;
+  margin-bottom: 16px;
+  text-align: center;
+}
+
+.voucher img {
+  display: block;
+  width: 210px;
+  height: 210px;
+  margin: 14px auto;
+  background: var(--white);
+  padding: 10px;
+  border-radius: 12px;
+}
+
+.merchant-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.merchant-grid a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 12px;
+  background: var(--gray50);
+  border-radius: 12px;
+  text-decoration: none;
+  text-align: center;
+}
+
+.merchant-grid img { width: 84px; height: 84px; background: #fff; border-radius: 8px; }
+.mini-qr { width: 64px; height: 64px; background: #fff; border-radius: 8px; }
+
+/* Code input */
+.checkin-form {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.checkin-form input[name="code"] {
+  margin: 0;
+  text-align: center;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 0.25em;
+  max-width: 150px;
+}
+
+/* Certificate Print */
+@media print {
+  header.top, nav.bottom-nav, .no-print { display: none !important; }
+  main.plain { padding: 0; }
+}

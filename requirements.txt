@@ -1,3 +1,4 @@
 Flask>=3.0,<4
 psycopg[binary]>=3.1,<4
 qrcode>=8,<9
+gunicorn>=22,<24

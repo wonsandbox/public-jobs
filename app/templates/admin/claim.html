@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}가맹점 QR 확인 · 공공아르바이트{% endblock %}
+{% block body %}
+<main class="plain">
+  <section class="card">
+    <p class="eyebrow">가맹점 QR 확인</p>
+    <h2>{{ redemption.merchant_name }}</h2>
+    <p style="font-size:20px;font-weight:700" class="tabular">
+      {{ redemption.resident_name }} · {{ '{:,}'.format(redemption.points) }}P
+    </p>
+    <p>상태: <span class="badge {{ 'amber' if redemption.status == 'pending' else 'green' }}">{{ redemption.status }}</span></p>
+    {% if redemption.status == 'pending' %}
+      <form method="post" style="margin-top:16px">
+        <button class="big green" type="submit">사용 완료 확인</button>
+      </form>
+    {% endif %}
+  </section>
+</main>
+{% endblock %}

@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}포인트·가맹점 관리 · 공공아르바이트{% endblock %}
+{% block body %}
+<main class="plain wide">
+  <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:16px">
+    <div>
+      <p class="eyebrow">기관 파트너 허브</p>
+      <h1 class="page-title" style="margin:0">포인트 · QR 승인 관리</h1>
+    </div>
+    <a class="small" href="/admin">← 일자리 관리</a>
+  </div>
+
+  <section class="card">
+    <h2>가맹점 QR 승인 대기 ({{ pending|length }}건)</h2>
+    <p class="muted">시범 운영 단계의 수동 승인입니다. 실제 정산·현금 결제와 연결되어 있지 않습니다.</p>
+    {% for r in pending %}
+      <div class="wallet-row">
+        <div>
+          <strong>{{ r.merchant_name }}</strong>
+          <small>{{ r.resident_name }} · {{ '{:,}'.format(r.points) }}P · {{ r.created_at.strftime('%Y-%m-%d %H:%M') }}</small>
+        </div>
+        <form method="post" action="{{ url_for('admin_confirm_redemption', redemption_id=r.id) }}">
+          <button class="small green" type="submit">가맹점 확인 완료</button>
+        </form>
+      </div>
+    {% else %}
+      <p class="muted">확인 대기 중인 사용 요청이 없습니다.</p>
+    {% endfor %}
+  </section>
+
+  <div class="form-grid-2">
+    <section class="card">
+      <h2>가맹점 관리</h2>
+      {% for m in merchants %}
+        <div class="wallet-row">
+          <div style="display:flex;align-items:center;gap:10px">
+            <img class="mini-qr" src="{{ url_for('merchant_qr', merchant_id=m.id) }}" alt="가맹점 QR">
+            <div>
+              <strong>{{ m.name }}</strong>
+              <small>{{ m.place or '위치 미입력' }} · {{ '운영중' if m.active else '중지됨' }}</small>
+            </div>
+          </div>
+          <form method="post" action="/admin/merchants/{{ m.id }}/toggle">
+            <button class="small {{ '' if m.active else 'green' }}" type="submit">
+              {{ '중지' if m.active else '재개' }}
+            </button>
+          </form>
+        </div>
+      {% else %}
+        <p class="muted">등록된 가맹점이 없습니다.</p>
+      {% endfor %}
+
+      <form method="post" action="/admin/merchants" style="margin-top:16px">
+        <label class="field-label">새 가맹점 이름</label>
+        <input name="name" required placeholder="예: 진주중앙시장 빵집">
+        <label class="field-label">주소 또는 지역</label>
+        <input name="place" placeholder="예: 진주시 대안동">
+        <button class="big" type="submit">가맹점 추가</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>기부처 관리</h2>
+      {% for c in causes %}
+        <div class="wallet-row">
+          <div>
+            <strong>{{ c.name }}</strong>
+            <small>{{ c.description or '-' }} · {{ '모금중' if c.active else '중지됨' }}</small>
+          </div>
+          <form method="post" action="/admin/donation-causes/{{ c.id }}/toggle">
+            <button class="small {{ '' if c.active else 'green' }}" type="submit">
+              {{ '중지' if c.active else '재개' }}
+            </button>
+          </form>
+        </div>
+      {% else %}
+        <p class="muted">등록된 기부처가 없습니다.</p>
+      {% endfor %}
+
+      <form method="post" action="/admin/donation-causes" style="margin-top:16px">
+        <label class="field-label">새 기부처 이름</label>
+        <input name="name" required placeholder="예: 지역 아동센터 급식 지원">
+        <label class="field-label">설명</label>
+        <input name="description" placeholder="기부금 활용 안내">
+        <button class="big gray" type="submit">기부처 추가</button>
+      </form>
+    </section>
+  </div>
+
+  {% if recent_redemptions %}
+    <section class="card">
+      <h2>최근 QR 처리 내역</h2>
+      {% for r in recent_redemptions %}
+        <div class="wallet-row">
+          <div>
+            <strong>{{ r.merchant_name }}</strong>
+            <small>{{ r.resident_name }} · {{ '{:,}'.format(r.points) }}P · {{ r.created_at.strftime('%Y-%m-%d %H:%M') }}</small>
+          </div>
+          <span class="badge {{ 'green' if r.status == 'confirmed' else 'gray' }}">{{ r.status }}</span>
+        </div>
+      {% endfor %}
+    </section>
+  {% endif %}
+</main>
+{% endblock %}

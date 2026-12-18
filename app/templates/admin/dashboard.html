@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+{% block title %}기관 관리 대시보드 · 공공아르바이트{% endblock %}
+{% block body %}
+<main class="plain wide">
+  <div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:12px;margin-bottom:16px">
+    <div>
+      <p class="eyebrow">기관 파트너 허브 · ADMIN</p>
+      <h1 class="page-title" style="margin:0">일자리 및 출근 관리</h1>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <a class="small dark" href="/jobs/new">+ 새 일자리 등록</a>
+      <a class="small" href="/admin/wallet">포인트·가맹점 관리</a>
+      <form method="post" action="/logout" style="display:inline">
+        <button class="small red" type="submit">기관 로그아웃</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="kpi-grid">
+    <div class="kpi-tile">
+      <small>모집 중 공고</small>
+      <strong class="tabular">{{ kpi.open_jobs }}건</strong>
+    </div>
+    <div class="kpi-tile">
+      <small>오늘 확정 인원</small>
+      <strong class="tabular">{{ kpi.today_confirmed }}명</strong>
+    </div>
+    <div class="kpi-tile">
+      <small>오늘 출근 체크인</small>
+      <strong class="tabular" style="color:var(--green)">{{ kpi.today_checked_in }}명</strong>
+    </div>
+    <div class="kpi-tile">
+      <small>QR 승인 대기</small>
+      <strong class="tabular" style="color:var(--blue)">{{ kpi.pending_qr }}건</strong>
+    </div>
+  </div>
+
+  <div class="seg-tabs">
+    <a href="/admin?status=all" class="{{ 'active' if status_filter == 'all' else '' }}">전체 공고</a>
+    <a href="/admin?status=open" class="{{ 'active' if status_filter == 'open' else '' }}">모집 중</a>
+    <a href="/admin?status=closed" class="{{ 'active' if status_filter == 'closed' else '' }}">마감·완료</a>
+  </div>
+
+  {% for j in jobs %}
+    <section class="card">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px">
+        <div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">
+            <span class="badge {{ 'green' if j.status == 'open' else 'gray' }}">
+              {{ STATUS_LABELS.get(j.status, j.status) }}
+            </span>
+            <span class="badge black">{{ category_label(j.category) }}</span>
+            {% if j.urgent %}<span class="badge red">긴급</span>{% endif %}
+            <span class="badge blue">출근코드: {{ j.checkin_code }}</span>
+          </div>
+          <h2 style="margin:0 0 4px">{{ j.title }}</h2>
+          <p class="muted" style="margin:0">
+            {{ j.institution_name }} · {{ j.work_date }} {{ j.start_time|hm }}~{{ j.end_time|hm }} ·
+            정원 {{ j.capacity }}명 (확정 {{ j.confirmed_count }} / 대기 {{ j.waiting_count }} / 완료 {{ j.done_count }})
+          </p>
+          <p class="muted" style="margin:2px 0 0">
+            일당 {{ '{:,}'.format(j.pay_krw) }}원 · 완료 포인트 {{ '{:,}'.format(j.reward_points) }}P
+          </p>
+        </div>
+
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <a class="small" href="/jobs/{{ j.id }}/edit">수정</a>
+          <a class="small" href="/jobs/new?copy_from={{ j.id }}">복사 등록</a>
+          <a class="small" href="/admin/jobs/{{ j.id }}/export.csv">CSV 명단</a>
+          {% if j.confirmed_count > 0 %}
+            <form method="post" action="/jobs/{{ j.id }}/complete-all" style="display:inline"
+                  onsubmit="return confirm('확정 인원 {{ j.confirmed_count }}명을 모두 근무 완료 처리하고 포인트를 지급할까요?')">
+              <button class="small green" type="submit">확정자 일괄 완료</button>
+            </form>
+          {% endif %}
+          <form method="post" action="/jobs/{{ j.id }}/toggle" style="display:inline">
+            <button class="small dark" type="submit">
+              {{ '모집 다시 열기' if j.status != 'open' else '모집 마감' }}
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <div style="margin-top:14px;border-top:1px solid var(--gray100);padding-top:10px">
+        {% for a in j.applicants %}
+          <div class="wallet-row" style="flex-wrap:wrap">
+            <div>
+              <span class="badge {{ 'green' if a.status == 'confirmed' else ('blue' if a.status == 'done' else ('amber' if a.status == 'waiting' else 'red')) }}">
+                {{ STATUS_LABELS.get(a.status, a.status) }}
+              </span>
+              <strong style="margin-left:4px">{{ a.name }}</strong>
+              <span class="muted">({{ a.village or '미입력' }} · {{ a.phone }})</span>
+              <small>
+                기존 근무 {{ a.worked_count }}회
+                {% if a.skills %} · 보유: {{ a.skills }}{% endif %}
+                {% if a.checked_in_at %} · ✅ 출근 {{ a.checked_in_at.strftime('%H:%M') }}{% endif %}
+                {% if a.checked_out_at %} · 퇴근 {{ a.checked_out_at.strftime('%H:%M') }}{% endif %}
+                {% if a.endorsed_badge %} · 🏅 {{ a.endorsed_badge }}{% endif %}
+              </small>
+            </div>
+            <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center">
+              {% if a.status == 'confirmed' %}
+                <form method="post" action="/applications/{{ a.id }}/done" style="display:inline">
+                  <button class="small green" type="submit">근무 완료</button>
+                </form>
+                <form method="post" action="/applications/{{ a.id }}/absent" style="display:inline">
+                  <button class="small red" type="submit">불참</button>
+                </form>
+              {% endif %}
+              {% if a.status in ('confirmed', 'waiting') %}
+                <form method="post" action="/applications/{{ a.id }}/cancel" style="display:inline">
+                  <button class="small" type="submit">취소</button>
+                </form>
+              {% endif %}
+              {% if a.status == 'done' %}
+                <form method="post" action="/applications/{{ a.id }}/endorse" style="display:inline-flex;gap:4px;align-items:center">
+                  <select name="badge" style="width:auto;min-height:34px;padding:4px 8px;margin:0;font-size:12px">
+                    {% for b in ENDORSEMENT_BADGES %}
+                      <option value="{{ b }}" {{ 'selected' if a.endorsed_badge == b else '' }}>{{ b }}</option>
+                    {% endfor %}
+                  </select>
+                  <button class="small blue" type="submit">칭찬</button>
+                </form>
+              {% endif %}
+            </div>
+          </div>
+        {% else %}
+          <p class="muted">아직 신청자가 없습니다.</p>
+        {% endfor %}
+      </div>
+
+      {% if j.inquiries %}
+        <div style="margin-top:10px;background:var(--gray50);border-radius:12px;padding:12px">
+          <div class="eyebrow">구직자 문의 ({{ j.inquiries|length }})</div>
+          {% for q in j.inquiries %}
+            <div style="margin-bottom:8px;font-size:14px">
+              <div><strong>{{ q.resident_name }}:</strong> {{ q.question }}</div>
+              {% if q.answer %}
+                <div style="color:var(--blue)"><strong>답변:</strong> {{ q.answer }}</div>
+              {% else %}
+                <form method="post" action="/inquiries/{{ q.id }}/answer" style="display:flex;gap:6px;margin-top:4px">
+                  <input name="answer" placeholder="답변 입력" style="margin:0;min-height:38px;font-size:13px;background:var(--white)" required>
+                  <button class="small dark" type="submit">답변</button>
+                </form>
+              {% endif %}
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    </section>
+  {% else %}
+    <div class="card" style="text-align:center;padding:40px 20px">
+      <p style="font-weight:700;font-size:17px">등록된 일자리가 없습니다</p>
+      <a class="big" href="/jobs/new" style="margin-top:12px">첫 일자리 등록하기</a>
+    </div>
+  {% endfor %}
+</main>
+{% endblock %}

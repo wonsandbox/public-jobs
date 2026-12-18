@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}내 계정 · 공공아르바이트{% endblock %}
+{% block body %}
+<main class="plain">
+  <section class="card" style="display:flex;justify-content:space-between;align-items:center;gap:14px">
+    <div>
+      <p class="eyebrow">구직자 프로필 · WORKER PASS</p>
+      <h1 class="page-title" style="margin:0">{{ resident.name }}님</h1>
+      <p class="muted" style="margin:4px 0 0">{{ resident.phone }} · {{ resident.village or '거주지 미등록' }}</p>
+    </div>
+    <div style="text-align:right">
+      <div style="font-size:26px;font-weight:800;color:var(--green)" class="tabular">{{ summary.attendance_rate }}%</div>
+      <div class="muted" style="font-size:12px">출근 신뢰도</div>
+    </div>
+  </section>
+
+  <div class="kpi-grid">
+    <div class="kpi-tile">
+      <small>총 완료 근무</small>
+      <strong class="tabular">{{ summary.done_count }}회</strong>
+    </div>
+    <div class="kpi-tile">
+      <small>총 근무 시간</small>
+      <strong class="tabular">{{ summary.total_hours }}h</strong>
+    </div>
+    <div class="kpi-tile">
+      <small>누적 일당</small>
+      <strong class="tabular">{{ '{:,}'.format(summary.total_pay_krw) }}원</strong>
+    </div>
+    <div class="kpi-tile">
+      <small>보유 포인트</small>
+      <strong class="tabular" style="color:var(--blue)">{{ '{:,}'.format(balance) }}P</strong>
+    </div>
+  </div>
+
+  {% if summary.endorsements %}
+    <section class="card">
+      <h2>기관에서 받은 칭찬 배지</h2>
+      <div style="display:flex;flex-wrap:wrap;gap:8px">
+        {% for eb in summary.endorsements %}
+          <span class="badge blue">🏅 {{ eb.badge }} × {{ eb.cnt }}</span>
+        {% endfor %}
+      </div>
+    </section>
+  {% endif %}
+
+  <section class="card">
+    <h2>구직 프로필 및 선호 직종 설정</h2>
+    <p class="muted">선호 직종과 보유 경험을 입력하면 기관 담당자에게 신뢰감을 줄 수 있습니다.</p>
+    <form method="post" action="/account/profile">
+      <label class="field-label">거주 읍면동</label>
+      <input name="village" value="{{ resident.village }}" placeholder="예: 진주시 가호동">
+
+      <label class="field-label">보유 자격·경험 태그 (쉼표로 구분)</label>
+      <input name="skills" value="{{ resident.skills }}" placeholder="예: 1종보통운전면허, 엑셀가능, 행사안내경험">
+
+      <label class="field-label">한줄 자기소개 / 가능 시간대</label>
+      <textarea name="bio" placeholder="예: 오전 시간대 근무 가능하며, 시간 약속을 철저히 지킵니다.">{{ resident.bio }}</textarea>
+
+      <label class="field-label">비상 연락처 (선택)</label>
+      <input name="emergency_contact" value="{{ resident.emergency_contact }}" placeholder="가족 또는 보호자 연락처">
+
+      <label class="field-label">관심 직종</label>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 16px">
+        {% for cat in CATEGORIES %}
+          <label style="display:inline-flex;align-items:center;gap:6px;background:var(--gray50);padding:8px 12px;border-radius:999px;font-size:14px;cursor:pointer">
+            <input type="checkbox" name="preferred_categories" value="{{ cat.key }}" {{ 'checked' if cat.key in selected_cats else '' }}>
+            <span>{{ cat.label }}</span>
+          </label>
+        {% endfor %}
+      </div>
+
+      <label style="display:flex;align-items:center;gap:8px;margin-bottom:16px;font-size:14px;cursor:pointer">
+        <input type="checkbox" name="sms_opt_in" value="1" {{ 'checked' if resident.sms_opt_in else '' }}>
+        <span>긴급 모집 및 대기 승격 알림 수신 동의</span>
+      </label>
+
+      <button class="big" type="submit">프로필 저장하기</button>
+    </form>
+  </section>
+
+  <section class="card" style="display:flex;flex-direction:column;gap:10px">
+    <a class="big gray" href="/my-jobs">내 근무 · 출근 체크인</a>
+    <a class="big gray" href="/wallet">내 지갑 · QR 결제</a>
+    <a class="big red" href="/account/logout">로그아웃</a>
+  </section>
+</main>
+{% endblock %}

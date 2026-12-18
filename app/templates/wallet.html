@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block title %}지갑 · 공공아르바이트{% endblock %}
+{% block body %}
+<main class="plain">
+  <section class="uber-wallet-card">
+    <p class="eyebrow">공공아르바이트 지갑 · UBER WALLET</p>
+    <div style="font-size:16px;font-weight:600">{{ resident.name }}님의 포인트</div>
+    <p class="balance">{{ '{:,}'.format(balance) }} <span style="font-size:20px">P</span></p>
+    <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid rgba(255,255,255,0.14);padding-top:12px;margin-top:12px;font-size:14px">
+      <span style="color:#D4D4D8">누적 현금 일당: <strong class="tabular">{{ '{:,}'.format(summary.total_pay_krw) }}원</strong></span>
+      <span style="color:#D4D4D8">완료 근무: <strong>{{ summary.done_count }}회</strong></span>
+    </div>
+  </section>
+
+  <p class="muted" style="margin:-6px 0 16px;font-size:13px">
+    * 포인트는 근무 완료 후 지급되는 시범 사이버머니이며, 임금과 별도로 지역 가맹점 사용 또는 기부에 활용됩니다.
+  </p>
+
+  {% if redemption %}
+    <section class="voucher">
+      <span class="badge {{ 'amber' if redemption.status == 'pending' else ('green' if redemption.status == 'confirmed' else 'gray') }}">
+        {{ '가맹점 확인 대기' if redemption.status == 'pending' else redemption.status }}
+      </span>
+      <h2 style="margin:8px 0 4px">{{ redemption.merchant_name }}</h2>
+      <p style="font-size:24px;font-weight:800;margin:0" class="tabular">{{ '{:,}'.format(redemption.points) }}P</p>
+      {% if redemption.status == 'pending' %}
+        <img src="{{ url_for('redemption_qr', token=redemption_token) }}" alt="가맹점 확인용 QR 코드">
+        <p class="muted">가맹점 담당자에게 이 QR을 보여주세요.</p>
+        <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px">
+          <form method="post" action="/wallet/redemptions/{{ redemption.id }}/cancel">
+            <button class="small red" type="submit">예약 취소 및 반환</button>
+          </form>
+          <a class="small dark" href="{{ claim_url }}">확인 페이지 열기</a>
+        </div>
+      {% endif %}
+    </section>
+  {% endif %}
+
+  <section class="card">
+    <h2>지역 가맹점에서 사용</h2>
+    <p class="muted">포인트를 예약하고 일회용 QR 코드를 발급받습니다.</p>
+    <form method="post" action="/wallet/redeem">
+      <label class="field-label">가맹점 선택</label>
+      <select name="merchant_id" required>
+        {% for m in merchants %}
+          <option value="{{ m.id }}" {{ 'selected' if m.id == selected_merchant_id else '' }}>
+            {{ m.name }}{% if m.place %} · {{ m.place }}{% endif %}
+          </option>
+        {% else %}
+          <option value="">등록된 가맹점이 없습니다</option>
+        {% endfor %}
+      </select>
+      <label class="field-label">사용할 포인트</label>
+      <input type="number" name="points" min="1" max="{{ [0, balance]|max }}" placeholder="사용 포인트 입력" required>
+      <button class="big" type="submit">사용 QR 만들기</button>
+    </form>
+
+    {% if merchants %}
+      <div class="merchant-grid">
+        {% for m in merchants %}
+          <a href="/wallet?merchant_id={{ m.id }}">
+            <img src="/merchants/{{ m.id }}/qr.svg" alt="{{ m.name }} QR">
+            <strong>{{ m.name }}</strong>
+            <small class="muted">{{ m.place }}</small>
+          </a>
+        {% endfor %}
+      </div>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <h2>지역에 기부하기</h2>
+    <form method="post" action="/wallet/donate">
+      <label class="field-label">기부처</label>
+      <select name="cause_id" required>
+        {% for c in causes %}
+          <option value="{{ c.id }}">{{ c.name }}{% if c.description %} — {{ c.description }}{% endif %}</option>
+        {% else %}
+          <option value="">등록된 기부처가 없습니다</option>
+        {% endfor %}
+      </select>
+      <label class="field-label">기부 포인트</label>
+      <input type="number" name="points" min="1" max="{{ [0, balance]|max }}" placeholder="기부할 포인트 입력" required>
+      <button class="big gray" type="submit">포인트 기부하기</button>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>포인트 원장 내역</h2>
+    {% for w in entries %}
+      <div class="wallet-row">
+        <div>
+          <strong>{{ w.description }}</strong>
+          <small>
+            {{ w.created_at.strftime('%Y-%m-%d %H:%M') }} · {{ w.entry_type }}
+            {% if w.redemption_status %} · {{ w.redemption_status }}{% endif %}
+          </small>
+          {% if w.redemption_status == 'pending' %}
+            <div style="display:flex;gap:6px;margin-top:6px">
+              <form method="post" action="/wallet/redemptions/{{ w.redemption_id }}/refresh">
+                <button class="small" type="submit">사용 QR 다시 열기</button>
+              </form>
+              <form method="post" action="/wallet/redemptions/{{ w.redemption_id }}/cancel">
+                <button class="small red" type="submit">예약 취소</button>
+              </form>
+            </div>
+          {% endif %}
+        </div>
+        <strong class="{{ 'positive' if w.points_delta > 0 else 'negative' }} tabular">
+          {{ '+' if w.points_delta > 0 else '' }}{{ '{:,}'.format(w.points_delta) }}P
+        </strong>
+      </div>
+    {% else %}
+      <p class="muted">아직 적립·사용 내역이 없습니다.</p>
+    {% endfor %}
+  </section>
+</main>
+{% endblock %}

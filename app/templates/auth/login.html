@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}구직자 로그인 · 공공아르바이트{% endblock %}
+{% block body %}
+<main class="plain">
+  <div class="card">
+    <p class="eyebrow">구직자 로그인</p>
+    <h2>휴대폰 번호로 로그인</h2>
+    <p class="muted">로그인하면 일자리 신청, 출근 체크인, 포인트 지갑을 바로 이용할 수 있습니다.</p>
+    <form method="post">
+      <label class="field-label">휴대폰 번호</label>
+      <input name="phone" value="{{ phone }}" required inputmode="tel" autocomplete="tel" placeholder="010-0000-0000" autofocus>
+      <label class="field-label">비밀번호</label>
+      <input type="password" name="password" required autocomplete="current-password">
+      <button class="big" type="submit">로그인</button>
+    </form>
+    <div style="margin-top:16px;text-align:center">
+      <a href="/account/register" class="muted" style="font-weight:600">처음 이용하시나요? 계정 만들기 →</a>
+    </div>
+  </div>
+</main>
+{% endblock %}

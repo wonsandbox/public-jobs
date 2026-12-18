@@ -1,0 +1,579 @@
+{% extends "base.html" %}
+{% block title %}공공아르바이트 · 내 주변 공공 일자리{% endblock %}
+{% block header_class %}{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+{% endblock %}
+
+{% block body %}
+<div class="shell">
+  <section class="mapwrap" aria-label="일자리 지도">
+    <div id="map"></div>
+  </section>
+
+  {% if today_active_job %}
+    <a class="live-trip-banner" href="/my-jobs">
+      <div style="display:flex;align-items:center;gap:12px;min-width:0">
+        <span class="live-trip-pulse"></span>
+        <div style="min-width:0">
+          <div style="font-size:12px;color:#A1A1AA;font-weight:700">
+            {{ '근무 중 · 출근 완료' if today_active_job.checked_in_at else '오늘 확정 근무 · 출근 전' }}
+          </div>
+          <div style="font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
+            {{ today_active_job.title }} ({{ today_active_job.start_time|hm }})
+          </div>
+        </div>
+      </div>
+      <span class="badge {{ 'green' if today_active_job.checked_in_at else 'blue' }}">
+        {{ '퇴근하기' if today_active_job.checked_in_at else '출근 체크인 →' }}
+      </span>
+    </a>
+  {% endif %}
+
+  <button type="button" class="map-fab" id="locate-me" title="내 위치로 이동" aria-label="내 위치로 이동">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>
+    </svg>
+  </button>
+
+  <section class="panel snap-half" id="job-panel" aria-label="일자리 탐색">
+    <div class="grab-zone" id="grab-zone" title="위아래로 드래그하여 크기 조절">
+      <div class="grab"></div>
+    </div>
+
+    <div class="panel-header">
+      <h1>어디서 일하시겠어요?</h1>
+      <span class="muted tabular" id="visible-count">{{ jobs|length }}개 일자리</span>
+    </div>
+
+    <div class="searchbar">
+      <span class="glyph" aria-hidden="true">
+        <span class="dot"></span><span class="line"></span><span class="sq"></span>
+      </span>
+      <input id="q" type="search" placeholder="동네, 기관, 일자리 검색" aria-label="일자리 검색">
+      <select id="date-filter" class="when-pill" aria-label="날짜 선택">
+        <option value="all">전체 날짜</option>
+        <option value="today">오늘</option>
+        <option value="tomorrow">내일</option>
+        <option value="week">이번 주</option>
+      </select>
+    </div>
+
+    <div class="cat-strip" role="tablist" aria-label="직종 카테고리">
+      <button type="button" class="cat-tile on" data-cat="all">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        <span>전체</span>
+      </button>
+      {% for cat in CATEGORIES %}
+      <button type="button" class="cat-tile" data-cat="{{ cat.key }}">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          {% if cat.key == 'environment' %}
+            <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>
+          {% elif cat.key == 'admin' %}
+            <rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>
+          {% elif cat.key == 'event' %}
+            <path d="M12 2l2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.5-.8z"/>
+          {% elif cat.key == 'care' %}
+            <path d="M12 21s-7-4.5-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.5-9 9-9 9z"/>
+          {% elif cat.key == 'farm' %}
+            <path d="M12 22V12M12 12C12 7 7 4 3 4c0 5 3 8 9 8zM12 12c0-5 5-8 9-8 0 5-3 8-9 8z"/>
+          {% elif cat.key == 'safety' %}
+            <path d="M12 2l8 4v6c0 5-3.5 9-8 10-4.5-1-8-5-8-10V6l8-4z"/>
+          {% else %}
+            <rect x="3" y="7" width="18" height="12" rx="2"/><path d="M9 7V5a3 3 0 0 1 6 0v2"/>
+          {% endif %}
+        </svg>
+        <span>{{ cat.short }}</span>
+      </button>
+      {% endfor %}
+    </div>
+
+    <div class="chips">
+      <button type="button" class="chip" data-toggle="seats">빈자리만</button>
+      <button type="button" class="chip" data-toggle="urgent">긴급모집</button>
+      <button type="button" class="chip" data-toggle="beginner">초보가능</button>
+      {% if session.get('resident_id') %}
+      <button type="button" class="chip" data-toggle="saved">찜한 일자리</button>
+      {% endif %}
+      <select id="sort-select" class="chip-select" aria-label="정렬">
+        <option value="default">추천·마감순</option>
+        <option value="distance">가까운 거리순</option>
+        <option value="pay">일당 높은순</option>
+        <option value="hourly">시급 높은순</option>
+      </select>
+    </div>
+
+    <div id="list">
+      {% for j in jobs %}
+      <button type="button" class="job"
+        data-job="{{ j.id }}"
+        data-date="{{ j.work_iso }}"
+        data-cat="{{ j.category or 'general' }}"
+        data-seats="{{ j.left }}"
+        data-urgent="{{ '1' if j.urgent else '0' }}"
+        data-beginner="{{ '1' if j.beginner_friendly else '0' }}"
+        data-saved="{{ '1' if j.is_saved else '0' }}"
+        data-pay="{{ j.pay_krw }}"
+        data-hourly="{{ j.hourly_wage }}"
+        data-lat="{{ j.lat }}"
+        data-lng="{{ j.lng }}"
+        data-text="{{ j.title }} {{ j.place }} {{ j.institution_name }} {{ j.category_label }} {{ j.description }}">
+        <span class="thumb">
+          {% if j.urgent %}<span class="urgent-dot" title="긴급 모집"></span>{% endif %}
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="7.5" width="18" height="12" rx="2"/>
+            <path d="M9 7.5V6a3 3 0 0 1 6 0v1.5"/>
+            <path d="M3 13h18"/>
+          </svg>
+        </span>
+        <span class="mid">
+          <span class="t">
+            <span class="t-text">{{ j.title }}</span>
+            {% if j.urgent %}<span class="badge red">긴급</span>{% endif %}
+            {% if j.my_app %}
+              <span class="badge {{ 'green' if j.my_app.status == 'confirmed' else 'amber' }}">
+                {{ STATUS_LABELS.get(j.my_app.status, j.my_app.status) }}
+              </span>
+            {% endif %}
+          </span>
+          <span class="s">
+            {{ j.institution_name }}
+            {% if j.avg_rating > 0 %}· ★ {{ '%.1f'|format(j.avg_rating) }}{% endif %}
+            · <span class="dist-label" data-dist-for="{{ j.id }}">{{ j.place or '위치 확인' }}</span>
+          </span>
+          <span class="s">
+            {{ j.work_iso }} {{ j.time_range }} ({{ j.hours }}h) ·
+            {% if j.left > 0 %}
+              <strong style="color:var(--green)">{{ j.left }}자리 남음</strong>
+            {% else %}
+              <strong style="color:var(--amber)">대기 {{ j.waiting_count }}명 · 추가대기</strong>
+            {% endif %}
+          </span>
+        </span>
+        <span class="right">
+          <span class="pay">{{ '{:,}'.format(j.pay_krw) }}원</span>
+          <span class="per">시급 {{ '{:,}'.format(j.hourly_wage) }}원</span>
+          <span class="per" style="color:var(--blue);font-weight:700">+{{ '{:,}'.format(j.reward_points) }}P</span>
+        </span>
+      </button>
+      {% else %}
+      <div class="empty" style="padding:36px 8px;text-align:center">
+        <p style="font-weight:700;font-size:17px;margin-bottom:6px">등록된 일자리가 아직 없습니다.</p>
+        <p class="muted">공공기관에서 새 일자리를 등록하면 지도에 바로 표시됩니다.</p>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  {% for j in jobs %}
+  <section class="sheet" id="sheet-{{ j.id }}" aria-label="{{ j.title }} 상세">
+    <div class="sheet-top-actions">
+      <button type="button" class="icon-circle-btn" data-close aria-label="닫기">×</button>
+      <div style="display:flex;gap:8px;align-items:center">
+        {% if session.get('resident_id') %}
+        <button type="button" class="icon-circle-btn bookmark-btn" data-save-job="{{ j.id }}" title="관심 일자리 찜하기">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="{{ '#E11900' if j.is_saved else 'none' }}" stroke="{{ '#E11900' if j.is_saved else 'currentColor' }}" stroke-width="2">
+            <path d="M12 21s-7-4.5-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.5-9 9-9 9z"/>
+          </svg>
+        </button>
+        {% endif %}
+        <button type="button" class="icon-circle-btn share-btn" data-share-title="{{ j.title }}" data-share-place="{{ j.place }}" title="공유하기">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.59 13.51l6.83 3.98M15.41 6.51l-6.82 3.98"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px">
+      <span class="badge black">{{ j.category_label }}</span>
+      {% if j.urgent %}<span class="badge red">긴급 모집</span>{% endif %}
+      {% if j.beginner_friendly %}<span class="badge green">초보 가능</span>{% endif %}
+      {% if j.institution_verified %}<span class="badge blue">✓ 인증 기관</span>{% endif %}
+    </div>
+
+    <h2>{{ j.title }}</h2>
+    <p class="muted" style="margin:4px 0">
+      <strong>{{ j.institution_name }}</strong>
+      {% if j.avg_rating > 0 %} · ★ {{ '%.1f'|format(j.avg_rating) }} ({{ j.review_count }}건){% endif %}
+    </p>
+    <p class="muted" style="margin:4px 0">
+      📍 {{ j.place or '장소 추후 안내' }}
+      <span class="sheet-dist-text" data-sheet-dist="{{ j.id }}"></span>
+      · <a href="https://map.kakao.com/link/to/{{ j.place or j.title }},{{ j.lat }},{{ j.lng }}" target="_blank" rel="noopener" style="color:var(--blue);font-weight:600;text-decoration:none">길찾기 ↗</a>
+    </p>
+    <p class="muted" style="margin:4px 0">
+      🗓 {{ j.work_iso }} · {{ j.time_range }} ({{ j.hours }}시간) · 모집 {{ j.capacity }}명 (확정 {{ j.confirmed_count }}명)
+    </p>
+
+    <div class="earnings-box">
+      <div>
+        <strong class="tabular">{{ '{:,}'.format(j.pay_krw) }}원</strong>
+        <span>일당</span>
+      </div>
+      <div>
+        <strong class="tabular">{{ '{:,}'.format(j.hourly_wage) }}원</strong>
+        <span>환산 시급</span>
+      </div>
+      <div>
+        <strong class="tabular" style="color:var(--blue)">+{{ '{:,}'.format(j.reward_points) }}P</strong>
+        <span>완료 포인트</span>
+      </div>
+    </div>
+
+    <div class="priority-box">
+      ⚖️ <strong>공공 공정배정 규칙</strong><br>
+      하루 1건만 신청 가능하며, 아직 일하지 않은 분(근무 이력 적은 순) → 선착순으로 확정됩니다.
+      {% if session.get('resident_id') %}
+        <div style="margin-top:4px;font-weight:700">
+          내 누적 근무 이력: {{ resident_worked_count }}회
+          {% if resident_worked_count == 0 %}(미경험자 최우선 배정 대상!){% endif %}
+        </div>
+      {% endif %}
+    </div>
+
+    {% if j.description %}
+      <div style="margin:12px 0">
+        <div class="eyebrow">업무 안내</div>
+        <p style="margin:4px 0;white-space:pre-line">{{ j.description }}</p>
+      </div>
+    {% endif %}
+
+    {% if j.requirements %}
+      <div class="card flat" style="padding:12px 14px;margin:10px 0">
+        <div class="eyebrow">준비물 및 안내사항</div>
+        <p style="margin:4px 0;font-size:14px">{{ j.requirements }}</p>
+      </div>
+    {% endif %}
+
+    <div style="margin-top:16px;padding-top:12px;border-top:1px solid var(--gray100)">
+      <div class="eyebrow">일자리 문의 ({{ j.inquiries|length }})</div>
+      {% for q in j.inquiries %}
+        <div style="padding:8px 0;border-bottom:1px solid var(--gray100);font-size:14px">
+          <div><strong>Q.</strong> {{ q.question }} <span class="muted">({{ q.resident_name[:1] }}**)</span></div>
+          {% if q.answer %}
+            <div style="color:var(--blue);margin-top:4px"><strong>A.</strong> {{ q.answer }}</div>
+          {% else %}
+            <div class="muted" style="margin-top:2px;font-size:12px">기관 답변 대기 중</div>
+          {% endif %}
+        </div>
+      {% else %}
+        <p class="muted" style="font-size:13px">아직 등록된 문의가 없습니다.</p>
+      {% endfor %}
+
+      {% if session.get('resident_id') %}
+        <form method="post" action="/jobs/{{ j.id }}/inquire" style="display:flex;gap:6px;margin-top:8px">
+          <input name="question" placeholder="근무 복장, 집합 위치 등 궁금한 점을 물어보세요" style="margin:0;min-height:42px;font-size:14px" required>
+          <button class="small dark" type="submit" style="white-space:nowrap">질문</button>
+        </form>
+      {% endif %}
+    </div>
+
+    <div class="sheet-cta-bar">
+      {% if not session.get('resident_id') %}
+        <a class="big" href="/account/login?next=/">로그인 후 바로 신청하기</a>
+      {% elif j.my_app %}
+        <a class="big green" href="/my-jobs">
+          {{ '배정 확정됨' if j.my_app.status == 'confirmed' else '대기 신청 완료' }} · 내 근무 확인하기
+        </a>
+      {% elif j.day_conflict %}
+        <button type="button" class="big gray" disabled>해당 날짜에 이미 확정된 근무가 있습니다</button>
+      {% else %}
+        <form method="post" action="/jobs/{{ j.id }}/apply">
+          <button class="big" type="submit">
+            {{ '이 일자리 바로 신청하기' if j.left > 0 else '대기 순번 신청하기 (자동 승격)' }}
+          </button>
+        </form>
+      {% endif %}
+    </div>
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const TODAY_ISO = {{ today_iso|tojson }};
+const TOMORROW_ISO = {{ tomorrow_iso|tojson }};
+const WEEK_END_ISO = {{ week_end_iso|tojson }};
+const MAP_JOBS = {{ map_jobs|tojson }};
+const DEFAULT_CENTER = [{{ jinju_center[0] }}, {{ jinju_center[1] }}];
+
+let map = null;
+let userCoords = null;
+let routeLine = null;
+let userMarker = null;
+const markers = {};
+
+function haversineKm(lat1, lon1, lat2, lon2) {
+  const R = 6371;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLon = (lon2 - lon1) * Math.PI / 180;
+  const a = Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function formatDist(km) {
+  if (km < 1) return Math.round(km * 1000) + 'm';
+  return km.toFixed(1) + 'km';
+}
+
+function updateDistances(refLat, refLng) {
+  document.querySelectorAll('.job').forEach(el => {
+    const jLat = parseFloat(el.dataset.lat);
+    const jLng = parseFloat(el.dataset.lng);
+    const km = haversineKm(refLat, refLng, jLat, jLng);
+    el.dataset.dist = km.toFixed(3);
+    const walkMin = Math.max(2, Math.round(km * 15));
+    const txt = `${formatDist(km)} · 도보 ${walkMin}분`;
+    const lbl = document.querySelector(`[data-dist-for="${el.dataset.job}"]`);
+    if (lbl) lbl.textContent = txt;
+    const slbl = document.querySelector(`[data-sheet-dist="${el.dataset.job}"]`);
+    if (slbl) slbl.textContent = `(${txt})`;
+  });
+}
+
+if (window.L) {
+  map = L.map('map', { zoomControl: false, attributionControl: true }).setView(DEFAULT_CENTER, 13);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+    maxZoom: 19,
+    subdomains: 'abcd',
+    attribution: '&copy; OpenStreetMap &copy; CARTO'
+  }).addTo(map);
+
+  const bounds = [];
+  MAP_JOBS.forEach(j => {
+    const urgentCls = j.urgent ? ' urgent' : '';
+    const icon = L.divIcon({
+      className: '',
+      html: `<div class="mappin${urgentCls}" data-pin="${j.id}"><span class="pin-dot"></span><span>${j.label}</span></div>`,
+      iconSize: [86, 40],
+      iconAnchor: [43, 46]
+    });
+    markers[j.id] = L.marker([j.lat, j.lng], { icon }).addTo(map).on('click', () => selectJob(j.id));
+    bounds.push([j.lat, j.lng]);
+  });
+
+  if (bounds.length > 1) map.fitBounds(bounds, { padding: [70, 70], maxZoom: 14 });
+  else if (bounds.length === 1) map.setView(bounds[0], 14);
+}
+
+updateDistances(DEFAULT_CENTER[0], DEFAULT_CENTER[1]);
+
+function setUserLocation(lat, lng, pan = false) {
+  userCoords = [lat, lng];
+  updateDistances(lat, lng);
+  if (map) {
+    if (userMarker) map.removeLayer(userMarker);
+    userMarker = L.circleMarker(userCoords, {
+      radius: 9, color: '#FFFFFF', weight: 4, fillColor: '#276EF1', fillOpacity: 1
+    }).addTo(map);
+    if (pan) map.setView(userCoords, 14, { animate: true });
+  }
+}
+
+if (navigator.geolocation) {
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      const p = [pos.coords.latitude, pos.coords.longitude];
+      const nearJinju = Math.abs(p[0] - DEFAULT_CENTER[0]) < 0.6 && Math.abs(p[1] - DEFAULT_CENTER[1]) < 0.6;
+      setUserLocation(p[0], p[1], nearJinju);
+    },
+    () => {},
+    { timeout: 5000 }
+  );
+}
+
+document.getElementById('locate-me').addEventListener('click', () => {
+  if (!navigator.geolocation) return;
+  navigator.geolocation.getCurrentPosition(
+    pos => setUserLocation(pos.coords.latitude, pos.coords.longitude, true),
+    () => { if (map) map.setView(DEFAULT_CENTER, 13, { animate: true }); },
+    { timeout: 5000 }
+  );
+});
+
+function selectJob(id) {
+  document.querySelectorAll('.job').forEach(el => el.classList.toggle('sel', el.dataset.job === String(id)));
+  document.querySelectorAll('.sheet').forEach(el => el.classList.toggle('open', el.id === 'sheet-' + id));
+  document.querySelectorAll('.mappin').forEach(el => el.classList.toggle('sel', el.dataset.pin === String(id)));
+
+  if (map && markers[id]) {
+    const target = markers[id].getLatLng();
+    if (routeLine) map.removeLayer(routeLine);
+    const origin = userCoords || DEFAULT_CENTER;
+    routeLine = L.polyline([origin, target], {
+      color: '#276EF1',
+      weight: 3.5,
+      dashArray: '7, 7',
+      opacity: 0.85
+    }).addTo(map);
+    map.panTo(target, { animate: true });
+  }
+}
+
+document.querySelectorAll('[data-job]').forEach(el =>
+  el.addEventListener('click', () => selectJob(el.dataset.job))
+);
+
+document.querySelectorAll('[data-close]').forEach(el =>
+  el.addEventListener('click', () => {
+    document.querySelectorAll('.sheet.open, .job.sel, .mappin.sel').forEach(x => x.classList.remove('open', 'sel'));
+    if (map && routeLine) { map.removeLayer(routeLine); routeLine = null; }
+  })
+);
+
+// Bookmark AJAX toggle
+document.querySelectorAll('[data-save-job]').forEach(btn => {
+  btn.addEventListener('click', async () => {
+    const jid = btn.dataset.saveJob;
+    const res = await fetch(`/jobs/${jid}/save`, {
+      method: 'POST',
+      headers: { 'X-Requested-With': 'fetch' }
+    });
+    if (res.ok) {
+      const data = await res.json();
+      const svg = btn.querySelector('svg');
+      svg.setAttribute('fill', data.saved ? '#E11900' : 'none');
+      svg.setAttribute('stroke', data.saved ? '#E11900' : 'currentColor');
+      const card = document.querySelector(`.job[data-job="${jid}"]`);
+      if (card) card.dataset.saved = data.saved ? '1' : '0';
+    }
+  });
+});
+
+// Share button
+document.querySelectorAll('.share-btn').forEach(btn => {
+  btn.addEventListener('click', async () => {
+    const text = `[공공아르바이트] ${btn.dataset.shareTitle} (${btn.dataset.sharePlace})`;
+    if (navigator.share) {
+      try { await navigator.share({ title: '공공아르바이트', text, url: location.href }); } catch {}
+    } else if (navigator.clipboard) {
+      await navigator.clipboard.writeText(`${text} ${location.href}`);
+      alert('일자리 링크를 복사했습니다.');
+    }
+  });
+});
+
+// Search, Category, Toggle Chips & Sort
+const qEl = document.getElementById('q');
+const dateFilterEl = document.getElementById('date-filter');
+const sortSelectEl = document.getElementById('sort-select');
+const listEl = document.getElementById('list');
+const countEl = document.getElementById('visible-count');
+let activeCat = 'all';
+const activeToggles = new Set();
+
+function applyFilterAndSort() {
+  const word = qEl.value.trim().toLowerCase();
+  const df = dateFilterEl.value;
+  const items = Array.from(listEl.querySelectorAll('.job'));
+  let shown = 0;
+
+  items.forEach(el => {
+    const d = el.dataset.date;
+    let byDate = true;
+    if (df === 'today') byDate = (d === TODAY_ISO);
+    else if (df === 'tomorrow') byDate = (d === TOMORROW_ISO);
+    else if (df === 'week') byDate = (d >= TODAY_ISO && d <= WEEK_END_ISO);
+
+    const byCat = activeCat === 'all' || el.dataset.cat === activeCat;
+    const byWord = !word || el.dataset.text.toLowerCase().includes(word);
+    const bySeats = !activeToggles.has('seats') || parseInt(el.dataset.seats, 10) > 0;
+    const byUrgent = !activeToggles.has('urgent') || el.dataset.urgent === '1';
+    const byBeginner = !activeToggles.has('beginner') || el.dataset.beginner === '1';
+    const bySaved = !activeToggles.has('saved') || el.dataset.saved === '1';
+
+    const visible = byDate && byCat && byWord && bySeats && byUrgent && byBeginner && bySaved;
+    el.style.display = visible ? '' : 'none';
+    if (visible) shown++;
+  });
+
+  const sortMode = sortSelectEl.value;
+  if (sortMode !== 'default') {
+    items.sort((a, b) => {
+      if (sortMode === 'distance') return parseFloat(a.dataset.dist || 999) - parseFloat(b.dataset.dist || 999);
+      if (sortMode === 'pay') return parseInt(b.dataset.pay, 10) - parseInt(a.dataset.pay, 10);
+      if (sortMode === 'hourly') return parseInt(b.dataset.hourly, 10) - parseInt(a.dataset.hourly, 10);
+      return 0;
+    });
+    items.forEach(el => listEl.appendChild(el));
+  }
+  countEl.textContent = `${shown}개 일자리`;
+}
+
+qEl.addEventListener('input', applyFilterAndSort);
+dateFilterEl.addEventListener('change', applyFilterAndSort);
+sortSelectEl.addEventListener('change', applyFilterAndSort);
+
+document.querySelectorAll('.cat-tile').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.cat-tile').forEach(c => c.classList.remove('on'));
+    btn.classList.add('on');
+    activeCat = btn.dataset.cat;
+    applyFilterAndSort();
+  });
+});
+
+document.querySelectorAll('[data-toggle]').forEach(chip => {
+  chip.addEventListener('click', () => {
+    const key = chip.dataset.toggle;
+    if (activeToggles.has(key)) activeToggles.delete(key);
+    else activeToggles.add(key);
+    chip.classList.toggle('on', activeToggles.has(key));
+    applyFilterAndSort();
+  });
+});
+
+// 3-Stage Draggable Bottom Sheet (Mobile)
+const panel = document.getElementById('job-panel');
+const grabZone = document.getElementById('grab-zone');
+const locateFab = document.getElementById('locate-me');
+
+function setSnap(snap) {
+  panel.classList.remove('snap-collapsed', 'snap-half', 'snap-expanded');
+  panel.classList.add('snap-' + snap);
+  panel.style.height = '';
+  if (window.innerWidth <= 860 && locateFab) {
+    if (snap === 'collapsed') locateFab.style.bottom = 'calc(24dvh + 70px)';
+    else if (snap === 'half') locateFab.style.bottom = 'calc(49dvh + 70px)';
+    else locateFab.style.bottom = 'calc(84dvh + 10px)';
+  }
+}
+
+let dragStartY = 0;
+let dragStartH = 0;
+let isDragging = false;
+
+grabZone.addEventListener('pointerdown', e => {
+  if (window.innerWidth > 860) return;
+  isDragging = true;
+  dragStartY = e.clientY;
+  dragStartH = panel.getBoundingClientRect().height;
+  panel.classList.add('dragging');
+  grabZone.setPointerCapture(e.pointerId);
+});
+
+grabZone.addEventListener('pointermove', e => {
+  if (!isDragging) return;
+  const dy = dragStartY - e.clientY;
+  const vh = window.innerHeight;
+  const nextH = Math.max(vh * 0.18, Math.min(vh * 0.85, dragStartH + dy));
+  panel.style.height = nextH + 'px';
+});
+
+grabZone.addEventListener('pointerup', () => {
+  if (!isDragging) return;
+  isDragging = false;
+  panel.classList.remove('dragging');
+  const ratio = panel.getBoundingClientRect().height / window.innerHeight;
+  if (ratio < 0.32) setSnap('collapsed');
+  else if (ratio < 0.65) setSnap('half');
+  else setSnap('expanded');
+});
+
+setSnap('half');
+</script>
+{% endblock %}

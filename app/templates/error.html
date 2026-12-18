@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} · 공공아르바이트{% endblock %}
+{% block body %}
+<main class="plain">
+  <div class="card">
+    <p class="eyebrow">안내</p>
+    <h2>{{ title }}</h2>
+    <p>{{ message }}</p>
+    {% if hint %}<p class="muted">{{ hint }}</p>{% endif %}
+    <a class="big gray" href="/" style="margin-top:16px">홈으로 돌아가기</a>
+  </div>
+</main>
+{% endblock %}

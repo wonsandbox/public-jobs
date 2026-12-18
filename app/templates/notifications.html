@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}알림 센터 · 공공아르바이트{% endblock %}
+{% block body %}
+<main class="plain">
+  <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:16px">
+    <div>
+      <p class="eyebrow">알림 · NOTIFICATIONS</p>
+      <h1 class="page-title" style="margin:0">알림 센터</h1>
+    </div>
+    {% if items %}
+      <form method="post" action="/notifications/read-all">
+        <button class="small" type="submit">모두 읽음</button>
+      </form>
+    {% endif %}
+  </div>
+
+  {% for n in items %}
+    <div class="card" style="{{ 'border-left:4px solid var(--blue);background:#F8FAFF;' if not n.is_read else '' }}">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+        <span class="badge {{ 'blue' if not n.is_read else 'gray' }}">
+          {{ '새 알림' if not n.is_read else '확인함' }}
+        </span>
+        <span class="muted" style="font-size:12px">{{ n.created_at.strftime('%Y-%m-%d %H:%M') }}</span>
+      </div>
+      <h2 style="margin:8px 0 4px;font-size:18px">{{ n.title }}</h2>
+      {% if n.body %}<p class="muted" style="margin:0 0 10px">{{ n.body }}</p>{% endif %}
+      <form method="post" action="/notifications/{{ n.id }}/read">
+        <button class="small dark" type="submit">{{ '바로 보기 →' if n.link_url else '읽음 확인' }}</button>
+      </form>
+    </div>
+  {% else %}
+    <div class="card" style="text-align:center;padding:40px 20px">
+      <p style="font-weight:700;font-size:17px;margin-bottom:6px">도착한 알림이 없습니다</p>
+      <p class="muted">일자리 확정, 대기자 자동 승격, 포인트 지급 소식을 실시간으로 알려드립니다.</p>
+    </div>
+  {% endfor %}
+</main>
+{% endblock %}

@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}전자 근무 확인서 · 공공아르바이트{% endblock %}
+{% block body %}
+<main class="plain">
+  <div class="card" style="padding:28px;border:2px solid var(--black)">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px">
+      <div>
+        <p class="eyebrow">공공아르바이트 전자 증명</p>
+        <h1 class="page-title" style="margin:0">근무 완료 확인서</h1>
+      </div>
+      <span class="badge green">확인 완료</span>
+    </div>
+
+    <div class="wallet-row"><span>참여자 성명</span><strong>{{ cert.resident_name }}</strong></div>
+    <div class="wallet-row"><span>연락처</span><strong>{{ cert.resident_phone }}</strong></div>
+    <div class="wallet-row"><span>거주 지역</span><strong>{{ cert.resident_village or '-' }}</strong></div>
+    <div class="wallet-row"><span>주관 기관</span><strong>{{ cert.institution_name }}</strong></div>
+    <div class="wallet-row"><span>일자리명</span><strong>{{ cert.title }}</strong></div>
+    <div class="wallet-row"><span>근무 장소</span><strong>{{ cert.place or '-' }}</strong></div>
+    <div class="wallet-row"><span>근무 일시</span><strong>{{ cert.work_date }} ({{ cert.start_time|hm }} ~ {{ cert.end_time|hm }}, {{ hours }}시간)</strong></div>
+    <div class="wallet-row"><span>확정 일당</span><strong class="tabular">{{ '{:,}'.format(cert.pay_krw) }}원</strong></div>
+    <div class="wallet-row"><span>지급 포인트</span><strong class="tabular">+{{ '{:,}'.format(cert.reward_points) }}P</strong></div>
+    {% if cert.checked_in_at %}
+      <div class="wallet-row"><span>출근 체크인</span><strong>{{ cert.checked_in_at.strftime('%Y-%m-%d %H:%M') }}</strong></div>
+    {% endif %}
+    {% if cert.checked_out_at %}
+      <div class="wallet-row"><span>퇴근 체크아웃</span><strong>{{ cert.checked_out_at.strftime('%Y-%m-%d %H:%M') }}</strong></div>
+    {% endif %}
+
+    <p class="muted" style="margin-top:20px;font-size:13px">
+      위 사람은 공공아르바이트 플랫폼을 통해 해당 공공 일자리를 성실히 완료하였음을 확인합니다. (문서번호 #PJ-{{ cert.id }})
+    </p>
+
+    <div class="no-print" style="display:flex;gap:10px;margin-top:20px">
+      <button type="button" class="big" onclick="window.print()">인쇄 / PDF 저장</button>
+      <a class="big gray" href="/my-jobs?tab=history">돌아가기</a>
+    </div>
+  </div>
+</main>
+{% endblock %}
