@@ -190,6 +190,9 @@ class RouteAndTemplateTests(unittest.TestCase):
         ):
             response = self.client.post("/jobs", data=form_data)
         self.assertEqual(response.status_code, 302)
+        self.assertTrue(response.location.startswith("/?msg="))
+        job_insert = next(query for query, _ in cur_upload.executed if "INSERT INTO jobs" in query)
+        self.assertIn("'open'", job_insert)
         insert = next(
             (params for query, params in cur_upload.executed if "INSERT INTO job_attachments" in query),
             None,
@@ -216,6 +219,25 @@ class RouteAndTemplateTests(unittest.TestCase):
                 data={"attachments": (io.BytesIO(b"not allowed"), "script.exe")},
             )
         self.assertEqual(response.status_code, 400)
+
+    def test_institution_routes_require_login_and_keep_login_session(self):
+        with patch.object(app_module, "ADMIN_PASSWORD", "test-admin-pw"), patch.object(
+            app_module, "init_db_schema"
+        ):
+            self.assertEqual(self.client.get("/jobs/new").status_code, 302)
+            self.assertEqual(self.client.post("/jobs").status_code, 302)
+            login_response = self.client.post("/login", data={"password": "test-admin-pw"})
+            self.assertEqual(login_response.status_code, 302)
+            with self.client.session_transaction() as sess:
+                self.assertTrue(sess.get("admin"))
+                self.assertTrue(sess.permanent)
+
+            cur = FakeCursor([[]])
+            with patch.object(app_module, "init_db_schema"), patch.object(
+                app_module, "get_db", return_value=FakeConn(cur)
+            ):
+                response = self.client.get("/jobs/new")
+            self.assertEqual(response.status_code, 200)
 
     def test_auth_pages_render(self):
         with patch.object(app_module, "init_db_schema"):

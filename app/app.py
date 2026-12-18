@@ -1600,8 +1600,8 @@ def create_job():
             """INSERT INTO jobs(
                    institution_id, title, description, place, latitude, longitude,
                    work_date, start_time, end_time, capacity, pay_krw, reward_points,
-                   category, urgent, beginner_friendly, requirements, checkin_code, source)
-               VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                   category, urgent, beginner_friendly, requirements, checkin_code, source, status)
+               VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'open')
                RETURNING id""",
             (
                 institution_id,
@@ -1632,7 +1632,7 @@ def create_job():
                 (job_id, filename, content),
             )
         conn.commit()
-    return redirect(url_for("admin", msg="새 일자리가 등록됐습니다."))
+    return redirect(url_for("index", msg="일자리를 등록했습니다. 공개 목록에서 확인해 주세요."))
 
 
 @app.route("/jobs/<int:job_id>/edit", methods=["GET", "POST"])
