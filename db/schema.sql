@@ -37,6 +37,15 @@ CREATE TABLE IF NOT EXISTS jobs (
     updated_at        TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS job_attachments (
+    id          BIGSERIAL PRIMARY KEY,
+    job_id      BIGINT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+    file_name   TEXT NOT NULL,
+    data        BYTEA NOT NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS job_attachments_job_idx ON job_attachments(job_id);
+
 CREATE TABLE IF NOT EXISTS residents (
     id                   BIGSERIAL PRIMARY KEY,
     name                 TEXT NOT NULL,

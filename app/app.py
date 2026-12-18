@@ -13,6 +13,7 @@ import csv
 import hashlib
 import hmac
 import io
+import json
 import os
 import secrets
 from datetime import date, timedelta
@@ -28,10 +29,13 @@ from flask import (
     jsonify,
     redirect,
     render_template,
+    render_template_string,
     request,
+    send_file,
     session,
     url_for,
 )
+from markupsafe import escape as e
 from qrcode.image.svg import SvgPathImage
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -59,12 +63,19 @@ from services import (
 
 app = Flask(__name__)
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
+MAX_JOB_ATTACHMENT_SIZE = 10 * 1024 * 1024
+MAX_JOB_ATTACHMENTS = 5
+ALLOWED_JOB_ATTACHMENT_EXTENSIONS = {
+    ".csv", ".doc", ".docx", ".gif", ".hwp", ".hwpx", ".jpeg", ".jpg",
+    ".pdf", ".png", ".ppt", ".pptx", ".txt", ".webp", ".xls", ".xlsx",
+}
 # 브이월드 배경지도: .env의 VWORLD_API_KEY를 읽는다. 키를 코드/저장소에 넣지 않는다.
 VWORLD_API_KEY = os.environ.get("VWORLD_API_KEY", "").strip()
 app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
+    MAX_CONTENT_LENGTH=MAX_JOB_ATTACHMENTS * MAX_JOB_ATTACHMENT_SIZE + 1024 * 1024,
 )
 
 
@@ -123,6 +134,19 @@ def add_security_headers(response):
     return response
 
 
+@app.errorhandler(413)
+def request_too_large(_err):
+    return (
+        render_template(
+            "error.html",
+            title="첨부파일 용량 초과",
+            message="첨부파일은 파일당 10MB, 최대 5개까지 등록할 수 있습니다.",
+            hint="파일 크기나 개수를 줄여 다시 등록해 주세요.",
+        ),
+        413,
+    )
+
+
 @app.errorhandler(psycopg.Error)
 def db_error(err):
     return (
@@ -166,120 +190,27 @@ def require_resident(view):
     return wrapped
 
 
-DATABASE_URL = os.environ.get(
-    "DATABASE_URL", "postgresql://public_jobs:public_jobs@db:5432/public_jobs"
-)
+def read_job_attachments():
+    """Validate and read uploaded job attachments before opening a DB transaction."""
+    attachments = []
+    for uploaded in request.files.getlist("attachments"):
+        if not uploaded.filename:
+            continue
+        if len(attachments) >= MAX_JOB_ATTACHMENTS:
+            abort(400, description=f"첨부파일은 최대 {MAX_JOB_ATTACHMENTS}개까지 등록할 수 있습니다.")
 
+        filename = uploaded.filename.replace("\\", "/").rsplit("/", 1)[-1]
+        filename = "".join(char for char in filename if char.isprintable()).strip(" .")
+        if not filename:
+            abort(400, description="파일 이름을 확인해 주세요.")
+        if os.path.splitext(filename)[1].lower() not in ALLOWED_JOB_ATTACHMENT_EXTENSIONS:
+            abort(400, description="PDF, 한글, 오피스 문서, 이미지, CSV, TXT 파일만 첨부할 수 있습니다.")
 
-def db():
-    return psycopg.connect(DATABASE_URL, row_factory=dict_row)
-
-
-
-# ---------------------------------------------------------------- DB 자가 복구
-# DB 볼륨이 스키마 없이 먼저 만들어졌어도 앱이 스스로 테이블을 갖춘다.
-SCHEMA_SQL = """
-CREATE TABLE IF NOT EXISTS institutions (
-    id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL,
-    kind TEXT NOT NULL DEFAULT 'public', contact TEXT,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now());
-CREATE TABLE IF NOT EXISTS jobs (
-    id BIGSERIAL PRIMARY KEY,
-    institution_id BIGINT NOT NULL REFERENCES institutions(id),
-    title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
-    place TEXT NOT NULL DEFAULT '', latitude DOUBLE PRECISION,
-    longitude DOUBLE PRECISION, work_date DATE NOT NULL,
-    start_time TIME NOT NULL, end_time TIME NOT NULL,
-    capacity INT NOT NULL CHECK (capacity > 0),
-    pay_krw INT NOT NULL DEFAULT 0,
-    source TEXT NOT NULL DEFAULT 'direct',
-    status TEXT NOT NULL DEFAULT 'open',
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now());
-CREATE TABLE IF NOT EXISTS residents (
-    id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL,
-    phone TEXT NOT NULL UNIQUE, village TEXT NOT NULL DEFAULT '',
-    password_hash TEXT,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now());
-CREATE TABLE IF NOT EXISTS applications (
-    id BIGSERIAL PRIMARY KEY,
-    job_id BIGINT NOT NULL REFERENCES jobs(id),
-    resident_id BIGINT NOT NULL REFERENCES residents(id),
-    work_date DATE NOT NULL,
-    status TEXT NOT NULL DEFAULT 'waiting',
-    applied_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    UNIQUE (job_id, resident_id));
-CREATE UNIQUE INDEX IF NOT EXISTS one_confirmed_per_day
-    ON applications (resident_id, work_date) WHERE status = 'confirmed';
-CREATE INDEX IF NOT EXISTS applications_job_status
-    ON applications (job_id, status, applied_at);
-CREATE INDEX IF NOT EXISTS jobs_date_status ON jobs (work_date, status);
-ALTER TABLE residents ADD COLUMN IF NOT EXISTS password_hash TEXT;
-ALTER TABLE jobs ADD COLUMN IF NOT EXISTS reward_points INT NOT NULL DEFAULT 1000
-    CHECK (reward_points >= 0);
-CREATE TABLE IF NOT EXISTS donation_causes (
-    id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL UNIQUE,
-    description TEXT NOT NULL DEFAULT '', active BOOLEAN NOT NULL DEFAULT TRUE);
-CREATE TABLE IF NOT EXISTS merchants (
-    id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL UNIQUE,
-    place TEXT NOT NULL DEFAULT '', active BOOLEAN NOT NULL DEFAULT TRUE);
-CREATE TABLE IF NOT EXISTS redemptions (
-    id BIGSERIAL PRIMARY KEY,
-    resident_id BIGINT NOT NULL REFERENCES residents(id),
-    merchant_id BIGINT NOT NULL REFERENCES merchants(id),
-    points INT NOT NULL CHECK (points > 0),
-    token_hash TEXT NOT NULL UNIQUE,
-    status TEXT NOT NULL DEFAULT 'pending'
-        CHECK (status IN ('pending', 'confirmed', 'cancelled')),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    confirmed_at TIMESTAMPTZ);
-CREATE TABLE IF NOT EXISTS wallet_entries (
-    id BIGSERIAL PRIMARY KEY,
-    resident_id BIGINT NOT NULL REFERENCES residents(id),
-    points_delta INT NOT NULL CHECK (points_delta <> 0),
-    entry_type TEXT NOT NULL
-        CHECK (entry_type IN ('work_reward', 'donation', 'merchant_redemption', 'refund')),
-    description TEXT NOT NULL,
-    application_id BIGINT REFERENCES applications(id),
-    cause_id BIGINT REFERENCES donation_causes(id),
-    redemption_id BIGINT REFERENCES redemptions(id),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now());
-CREATE UNIQUE INDEX IF NOT EXISTS one_reward_per_application
-    ON wallet_entries(application_id) WHERE entry_type = 'work_reward';
-CREATE UNIQUE INDEX IF NOT EXISTS one_redemption_debit_per_redemption
-    ON wallet_entries(redemption_id) WHERE entry_type = 'merchant_redemption';
-CREATE UNIQUE INDEX IF NOT EXISTS one_refund_per_redemption
-    ON wallet_entries(redemption_id) WHERE entry_type = 'refund';
-CREATE INDEX IF NOT EXISTS wallet_entries_resident_created
-    ON wallet_entries(resident_id, created_at DESC);
-CREATE INDEX IF NOT EXISTS redemptions_status_created
-    ON redemptions(status, created_at DESC);
-"""
-
-_schema_ready = False
-
-
-@app.before_request
-def ensure_schema():
-    global _schema_ready
-    if _schema_ready or request.path == "/healthz":
-        return None
-    with db() as conn, conn.cursor() as cur:
-        cur.execute(SCHEMA_SQL)
-        conn.commit()
-    _schema_ready = True
-    return None
-
-
-@app.errorhandler(psycopg.Error)
-def db_error(err):
-    # 비밀번호 등 접속 정보는 노출하지 않고 오류 종류만 보여준다.
-    return (
-        "<h1>데이터베이스 연결 오류</h1>"
-        f"<p>오류 종류: {type(err).__name__}</p>"
-        "<p>서버에서 <code>docker compose logs app --tail=30</code> 으로 "
-        "자세한 원인을 확인해 주세요.</p>",
-        503,
-    )
+        content = uploaded.stream.read(MAX_JOB_ATTACHMENT_SIZE + 1)
+        if len(content) > MAX_JOB_ATTACHMENT_SIZE:
+            abort(400, description="첨부파일은 파일당 10MB 이하로 등록해 주세요.")
+        attachments.append((filename[:255], content))
+    return attachments
 
 
 # ---------------------------------------------------------------- 배정 규칙
@@ -677,8 +608,17 @@ def index():
                 ORDER BY j.urgent DESC, j.work_date ASC, j.start_time ASC"""
         )
         jobs = cur.fetchall()
+        attachments_by_job = {}
+        if jobs:
+            cur.execute(
+                """SELECT id, job_id, file_name FROM job_attachments
+                    WHERE job_id = ANY(%s) ORDER BY id""",
+                ([job["id"] for job in jobs],),
+            )
+            for attachment in cur.fetchall():
+                attachments_by_job.setdefault(attachment["job_id"], []).append(attachment)
     today = date.today().isoformat()
-    cards, pins, sheets, map_jobs = [], [], [], []
+    cards, sheets, map_jobs = [], [], []
     for j in jobs:
         left = j["capacity"] - j["confirmed_count"]
         when = f"{j['work_date']} {str(j['start_time'])[:5]}~{str(j['end_time'])[:5]}"
@@ -689,6 +629,16 @@ def index():
                 '<rect x="3" y="7.5" width="18" height="12" rx="2"/>'
                 '<path d="M9 7.5V6a3 3 0 0 1 3-3v0a3 3 0 0 1 3 3v1.5"/>'
                 '<path d="M3 13h18"/></svg>')
+        attachment_links = "".join(
+            f'<li><a href="/jobs/{j["id"]}/attachments/{attachment["id"]}" '
+            f'download>{e(attachment["file_name"])}</a></li>'
+            for attachment in attachments_by_job.get(j["id"], [])
+        )
+        attachment_section = (
+            '<div class="job-attachments"><strong>첨부파일</strong><ul>'
+            f"{attachment_links}</ul></div>"
+            if attachment_links else ""
+        )
         cards.append(
             f"""<button type="button" class="job" data-job="{j['id']}"
               data-date="{j['work_date']}" data-text="{e(j['title'])} {e(j['place'])} {e(j['institution_name'])}">
@@ -699,14 +649,9 @@ def index():
               <span class="right"><span class="pay">{j['pay_krw']:,}원</span>
               <span class="per">일당 · {j['reward_points']:,}P</span></span></button>"""
         )
-        x, y = pin_pos(j)
         mlat, mlng = job_latlng(j)
         map_jobs.append({"id": j["id"], "lat": mlat, "lng": mlng,
                          "label": f'{j["pay_krw"] // 10000}만원'})
-        pins.append(
-            f'<button type="button" class="pin" data-job="{j["id"]}" '
-            f'style="left:{x}%;top:{y}%">{j["pay_krw"] // 10000}만원</button>'
-        )
         sheets.append(
             f"""<section class="sheet" id="sheet-{j['id']}" aria-label="일자리 상세">
               <div class="grab"></div>
@@ -715,6 +660,7 @@ def index():
               <p class="meta">{e(j['institution_name'])} · {e(j['place'])}</p>
               <p class="meta">{when} · 모집 {j['capacity']}명 (확정 {j['confirmed_count']}명)</p>
               <p class="meta">{e(j['description'])}</p>
+              {attachment_section}
               <div class="payrow"><span>일당 · 사이버머니</span>
                 <span class="pay">{j['pay_krw']:,}원 · {j['reward_points']:,}P</span></div>
               <p class="muted">하루 하나만 신청할 수 있고, 아직 일하지 않은 분이 먼저 배정됩니다.</p>
@@ -726,7 +672,7 @@ def index():
         '기관에서 첫 일자리를 등록해 주세요.</div>'
     )
     body = f"""<div class="shell">
-      <section class="mapwrap" aria-label="일자리 지도">{MAP_BG}<div id="map"></div>{"".join(pins)}</section>
+      <section class="mapwrap" aria-label="일자리 지도"><div id="map"></div></section>
       <section class="panel">
         <div class="grab"></div>
         <h1>오늘, 어디서 일하시겠어요?</h1>
@@ -808,6 +754,25 @@ document.querySelectorAll('.chip').forEach(chip =>
   }));
 </script>""" % (today, json.dumps(map_jobs, ensure_ascii=False))
     return page(body, msg=request.args.get("msg"), err=request.args.get("err"), script=script)
+
+
+@app.get("/jobs/<int:job_id>/attachments/<int:attachment_id>")
+def download_job_attachment(job_id, attachment_id):
+    with get_db() as conn, conn.cursor() as cur:
+        cur.execute(
+            """SELECT file_name, data FROM job_attachments
+                WHERE id=%s AND job_id=%s""",
+            (attachment_id, job_id),
+        )
+        attachment = cur.fetchone()
+    if not attachment:
+        abort(404)
+    return send_file(
+        io.BytesIO(attachment["data"]),
+        mimetype="application/octet-stream",
+        as_attachment=True,
+        download_name=attachment["file_name"],
+    )
 
 
 @app.post("/jobs/<int:job_id>/apply")
@@ -1598,6 +1563,7 @@ def new_job():
         "admin/job_form.html",
         mode="new",
         job=prefill,
+        attachments=[],
         templates=templates,
         jinju_center=JINJU_CENTER,
         default_date=date.today().isoformat(),
@@ -1608,6 +1574,7 @@ def new_job():
 @require_admin
 def create_job():
     f = request.form
+    attachments = read_job_attachments()
     with get_db() as conn, conn.cursor() as cur:
         inst_name = f["institution"].strip()
         cur.execute("SELECT id FROM institutions WHERE name=%s LIMIT 1", (inst_name,))
@@ -1623,7 +1590,8 @@ def create_job():
                    institution_id, title, description, place, latitude, longitude,
                    work_date, start_time, end_time, capacity, pay_krw, reward_points,
                    category, urgent, beginner_friendly, requirements, checkin_code, source)
-               VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+               VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+               RETURNING id""",
             (
                 institution_id,
                 f["title"].strip(),
@@ -1645,6 +1613,13 @@ def create_job():
                 f.get("source", "direct"),
             ),
         )
+        job_id = cur.fetchone()["id"]
+        for filename, content in attachments:
+            cur.execute(
+                """INSERT INTO job_attachments(job_id, file_name, data)
+                   VALUES(%s, %s, %s)""",
+                (job_id, filename, content),
+            )
         conn.commit()
     return redirect(url_for("admin", msg="새 일자리가 등록됐습니다."))
 
@@ -1654,6 +1629,7 @@ def create_job():
 def edit_job(job_id):
     if request.method == "POST":
         f = request.form
+        attachments = read_job_attachments()
         with get_db() as conn, conn.cursor() as cur:
             cur.execute(
                 """UPDATE jobs
@@ -1681,6 +1657,12 @@ def edit_job(job_id):
                     job_id,
                 ),
             )
+            for filename, content in attachments:
+                cur.execute(
+                    """INSERT INTO job_attachments(job_id, file_name, data)
+                       VALUES(%s, %s, %s)""",
+                    (job_id, filename, content),
+                )
             recompute_assignments(cur, job_id)
             conn.commit()
         return redirect(url_for("admin", msg="일자리 정보를 수정하고 배정 인원을 재계산했습니다."))
@@ -1695,10 +1677,18 @@ def edit_job(job_id):
         job = cur.fetchone()
     if not job:
         abort(404)
+    with get_db() as conn, conn.cursor() as cur:
+        cur.execute(
+            """SELECT id, file_name FROM job_attachments
+                WHERE job_id=%s ORDER BY id""",
+            (job_id,),
+        )
+        attachments = cur.fetchall()
     return render_template(
         "admin/job_form.html",
         mode="edit",
         job=job,
+        attachments=attachments,
         templates=[],
         jinju_center=JINJU_CENTER,
         default_date=job["work_date"].isoformat(),

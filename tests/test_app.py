@@ -1,4 +1,5 @@
 """Unit and route/template rendering tests for public-jobs."""
+import io
 import os
 import sys
 import unittest
@@ -155,7 +156,7 @@ class RouteAndTemplateTests(unittest.TestCase):
                     "review_count": 5,
                 }
             ],
-            [],  # job_inquiries
+            [{"id": 8, "job_id": 1, "file_name": "근무 안내.pdf"}],  # job attachments
         ])
         with patch.object(app_module, "init_db_schema"), patch.object(app_module, "get_db", return_value=FakeConn(cur)):
             resp = self.client.get("/")
@@ -164,7 +165,57 @@ class RouteAndTemplateTests(unittest.TestCase):
         self.assertIn("어디서 일하시겠어요?", html_text)
         self.assertIn("공원 환경 정비", html_text)
         self.assertIn("60,000원", html_text)
-        self.assertIn("시급 15,000원", html_text)
+        self.assertIn("일당 · 1,000P", html_text)
+        self.assertIn("근무 안내.pdf", html_text)
+        self.assertIn("/jobs/1/attachments/8", html_text)
+
+    def test_job_attachments_upload_and_public_download(self):
+        with self.client.session_transaction() as sess:
+            sess["admin"] = True
+
+        cur_upload = FakeCursor([None, {"id": 4}, {"id": 12}, None])
+        form_data = {
+            "institution": "진주시청",
+            "title": "공원 환경 정비",
+            "work_date": date.today().isoformat(),
+            "start_time": "09:00",
+            "end_time": "13:00",
+            "capacity": "1",
+            "pay_krw": "60000",
+            "reward_points": "1000",
+            "attachments": (io.BytesIO(b"job details"), "근무 안내.pdf"),
+        }
+        with patch.object(app_module, "init_db_schema"), patch.object(
+            app_module, "get_db", return_value=FakeConn(cur_upload)
+        ):
+            response = self.client.post("/jobs", data=form_data)
+        self.assertEqual(response.status_code, 302)
+        insert = next(
+            (params for query, params in cur_upload.executed if "INSERT INTO job_attachments" in query),
+            None,
+        )
+        self.assertEqual(insert, (12, "근무 안내.pdf", b"job details"))
+
+        cur_download = FakeCursor([{"file_name": "근무 안내.pdf", "data": b"job details"}])
+        with patch.object(app_module, "init_db_schema"), patch.object(
+            app_module, "get_db", return_value=FakeConn(cur_download)
+        ):
+            response = self.client.get("/jobs/12/attachments/3")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data, b"job details")
+        self.assertEqual(response.mimetype, "application/octet-stream")
+        self.assertIn("attachment", response.headers["Content-Disposition"])
+
+    def test_job_attachment_rejects_unsupported_file_type(self):
+        with self.client.session_transaction() as sess:
+            sess["admin"] = True
+
+        with patch.object(app_module, "init_db_schema"):
+            response = self.client.post(
+                "/jobs",
+                data={"attachments": (io.BytesIO(b"not allowed"), "script.exe")},
+            )
+        self.assertEqual(response.status_code, 400)
 
     def test_auth_pages_render(self):
         with patch.object(app_module, "init_db_schema"):

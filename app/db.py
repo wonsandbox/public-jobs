@@ -53,6 +53,15 @@ ALTER TABLE jobs ADD COLUMN IF NOT EXISTS checkin_code TEXT NOT NULL DEFAULT '';
 ALTER TABLE jobs ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT now();
 UPDATE jobs SET checkin_code = LPAD(((id * 7919) % 9000 + 1000)::text, 4, '0') WHERE checkin_code = '';
 
+CREATE TABLE IF NOT EXISTS job_attachments (
+    id BIGSERIAL PRIMARY KEY,
+    job_id BIGINT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+    file_name TEXT NOT NULL,
+    data BYTEA NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS job_attachments_job_idx ON job_attachments(job_id);
+
 CREATE TABLE IF NOT EXISTS residents (
     id BIGSERIAL PRIMARY KEY,
     name TEXT NOT NULL,

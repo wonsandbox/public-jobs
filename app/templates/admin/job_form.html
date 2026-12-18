@@ -23,7 +23,7 @@
   {% endif %}
 
   <section class="card">
-    <form method="post" action="{{ '/jobs/' ~ job.id ~ '/edit' if mode == 'edit' else '/jobs' }}">
+    <form method="post" enctype="multipart/form-data" action="{{ '/jobs/' ~ job.id ~ '/edit' if mode == 'edit' else '/jobs' }}">
       <label class="field-label">기관 이름</label>
       <input name="institution" value="{{ job.institution_name if job else '' }}" {{ 'readonly' if mode == 'edit' else 'required' }} placeholder="예: 진주시청 환경과">
 
@@ -51,6 +51,17 @@
 
       <label class="field-label">업무 설명</label>
       <textarea name="description" placeholder="구체적인 업무 내용과 집결 방법을 안내해 주세요.">{{ job.description if job else '' }}</textarea>
+
+      <label class="field-label">첨부파일 (선택)</label>
+      <input type="file" name="attachments" multiple accept=".pdf,.hwp,.hwpx,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.gif,.webp,.csv,.txt">
+      <p class="muted" style="margin:-6px 0 12px">PDF·한글·오피스 문서·이미지·CSV·TXT 파일, 파일당 10MB 이하, 최대 5개까지 첨부할 수 있습니다. 구직자는 공고 상세에서 파일을 내려받을 수 있습니다.</p>
+      {% if attachments %}
+        <ul style="margin:0 0 14px;padding-left:22px">
+          {% for attachment in attachments %}
+            <li><a href="/jobs/{{ job.id }}/attachments/{{ attachment.id }}" download>{{ attachment.file_name }}</a></li>
+          {% endfor %}
+        </ul>
+      {% endif %}
 
       <label class="field-label">준비물 및 복장 안내 (선택)</label>
       <input name="requirements" value="{{ job.requirements if job else '' }}" placeholder="예: 편한 운동화, 작업용 장갑 현장 지급">
