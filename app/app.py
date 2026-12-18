@@ -75,6 +75,7 @@ app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
+    PERMANENT_SESSION_LIFETIME=timedelta(days=30),
     MAX_CONTENT_LENGTH=MAX_JOB_ATTACHMENTS * MAX_JOB_ATTACHMENT_SIZE + 1024 * 1024,
 )
 
@@ -459,6 +460,7 @@ def login():
         given = request.form.get("password", "")
         if ADMIN_PASSWORD and hmac.compare_digest(given, ADMIN_PASSWORD):
             session.clear()
+            session.permanent = True
             session["admin"] = True
             nxt = request.args.get("next") or "/admin"
             return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else "/admin")
