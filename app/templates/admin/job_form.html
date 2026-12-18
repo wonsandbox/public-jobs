@@ -144,9 +144,13 @@ const initLng = parseFloat(lngInput.value) || {{ jinju_center[1] }};
 
 if (window.L) {
   const pickerMap = L.map('picker-map').setView([initLat, initLng], 13);
-  L.tileLayer('{{ tile_url|safe }}', {
+  const tiles = L.tileLayer('{{ tile_url|safe }}', {
     maxZoom: 19, attribution: '{{ tile_attr|safe }}'
   }).addTo(pickerMap);
+  tiles.on('tileerror', () => {
+    if (!tiles._fallback) { tiles._fallback = true;
+      tiles.setUrl('https://tile.openstreetmap.org/{z}/{x}/{y}.png'); }
+  });
 
   let pin = null;
   if (latInput.value && lngInput.value) {

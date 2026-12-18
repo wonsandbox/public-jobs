@@ -708,10 +708,14 @@ let map = null; const markers = {};
 if (window.L) {
   map = L.map('map', {zoomControl:false, attributionControl:true})
          .setView([35.1800, 128.1070], 13);
-  L.tileLayer('%s', {
+  const tiles = L.tileLayer('%s', {
     maxZoom: 19,
     attribution: '%s'
   }).addTo(map);
+  tiles.on('tileerror', () => {
+    if (!tiles._fallback) { tiles._fallback = true;
+      tiles.setUrl('https://tile.openstreetmap.org/{z}/{x}/{y}.png'); }
+  });
   const bounds = [];
   MAP_JOBS.forEach(j => {
     const icon = L.divIcon({className:'', html:'<div class="mappin" data-pin="' + j.id + '">' + j.label + '</div>',
