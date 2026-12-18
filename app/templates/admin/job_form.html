@@ -144,8 +144,8 @@ const initLng = parseFloat(lngInput.value) || {{ jinju_center[1] }};
 
 if (window.L) {
   const pickerMap = L.map('picker-map').setView([initLat, initLng], 13);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-    maxZoom: 19, subdomains: 'abcd', attribution: '&copy; OpenStreetMap &copy; CARTO'
+  L.tileLayer('{{ tile_url|safe }}', {
+    maxZoom: 19, attribution: '{{ tile_attr|safe }}'
   }).addTo(pickerMap);
 
   let pin = null;

@@ -72,6 +72,14 @@ ALLOWED_JOB_ATTACHMENT_EXTENSIONS = {
 # 브이월드 배경지도: .env의 VWORLD_API_KEY를 읽는다. 키를 코드/저장소에 넣지 않는다.
 VWORLD_API_KEY = os.environ.get("VWORLD_API_KEY", "").strip()
 app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
+
+
+def map_tile():
+    if VWORLD_API_KEY:
+        return (f"https://api.vworld.kr/req/wmts/1.0.0/{VWORLD_API_KEY}/Base/{{z}}/{{y}}/{{x}}.png",
+                "공간정보 오픈플랫폼(브이월드)")
+    return ("https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+            "&copy; OpenStreetMap contributors")
 app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
@@ -691,12 +699,7 @@ def index():
       </section>
       {"".join(sheets)}
     </div>"""
-    if VWORLD_API_KEY:
-        tile_url = f"https://api.vworld.kr/req/wmts/1.0.0/{VWORLD_API_KEY}/Base/{{z}}/{{y}}/{{x}}.png"
-        tile_attr = "공간정보 오픈플랫폼(브이월드)"
-    else:
-        tile_url = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-        tile_attr = "&copy; OpenStreetMap contributors"
+    tile_url, tile_attr = map_tile()
     script = """<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 const today = "%s";
@@ -1573,6 +1576,7 @@ def new_job():
         attachments=[],
         templates=templates,
         jinju_center=JINJU_CENTER,
+        tile_url=map_tile()[0], tile_attr=map_tile()[1],
         default_date=date.today().isoformat(),
     )
 
@@ -1698,6 +1702,7 @@ def edit_job(job_id):
         attachments=attachments,
         templates=[],
         jinju_center=JINJU_CENTER,
+        tile_url=map_tile()[0], tile_attr=map_tile()[1],
         default_date=job["work_date"].isoformat(),
     )
 
