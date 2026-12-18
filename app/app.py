@@ -324,7 +324,6 @@ button.small:active{background:var(--gray200)}
 .maplabel{position:absolute;z-index:2;color:#8A8A8A;font-weight:500;font-size:14px}
 /* 실제 지도(Leaflet + 밝은 회색 타일): 우버처럼 단색에 가깝게 */
 #map{position:absolute;inset:0;z-index:1;background:#EDEDED;font-family:inherit}
-.leaflet-tile-pane{filter:grayscale(1) contrast(.94) brightness(1.04)}
 .leaflet-container{outline:none}
 .leaflet-control-attribution{font-size:10px;background:#ffffffCC;color:#5E5E5E}
 body.map-ready .mapwrap>.pin,body.map-ready .mapwrap>.me,body.map-ready .mapwrap>.maplabel{display:none}
@@ -690,6 +689,12 @@ def index():
       </section>
       {"".join(sheets)}
     </div>"""
+    if VWORLD_API_KEY:
+        tile_url = f"https://api.vworld.kr/req/wmts/1.0.0/{VWORLD_API_KEY}/Base/{{z}}/{{y}}/{{x}}.png"
+        tile_attr = "공간정보 오픈플랫폼(브이월드)"
+    else:
+        tile_url = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+        tile_attr = "&copy; OpenStreetMap contributors"
     script = """<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 const today = "%s";
@@ -698,9 +703,9 @@ let map = null; const markers = {};
 if (window.L) {
   map = L.map('map', {zoomControl:false, attributionControl:true})
          .setView([35.1800, 128.1070], 13);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-    maxZoom: 19, subdomains: 'abcd',
-    attribution: '&copy; OpenStreetMap contributors &copy; CARTO'
+  L.tileLayer('%s', {
+    maxZoom: 19,
+    attribution: '%s'
   }).addTo(map);
   const bounds = [];
   MAP_JOBS.forEach(j => {
@@ -752,7 +757,7 @@ document.querySelectorAll('.chip').forEach(chip =>
     document.querySelectorAll('.chip').forEach(c => c.classList.remove('on'));
     chip.classList.add('on'); filter = chip.dataset.filter; applyFilter();
   }));
-</script>""" % (today, json.dumps(map_jobs, ensure_ascii=False))
+</script>""" % (today, json.dumps(map_jobs, ensure_ascii=False), tile_url, tile_attr)
     return page(body, msg=request.args.get("msg"), err=request.args.get("err"), script=script)
 
 
